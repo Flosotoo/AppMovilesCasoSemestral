@@ -1,0 +1,115 @@
+package com.example.teqmed.ui.trip
+
+import com.example.teqmed.data.local.DestinoDao
+import com.example.teqmed.data.local.DestinoEntity
+import com.example.teqmed.data.local.ParametroSistemaDao
+import com.example.teqmed.data.local.ParametroSistemaEntity
+import com.example.teqmed.data.local.PeajeDao
+import com.example.teqmed.data.local.TrasladoDao
+import com.example.teqmed.data.local.TrasladoEntity
+import com.example.teqmed.data.local.VehiculoDao
+import com.example.teqmed.data.local.VehiculoEntity
+import com.example.teqmed.data.repository.TarifaCombustibleRepository
+import com.example.teqmed.data.repository.TrasladoRepository
+import com.example.teqmed.domain.model.FuenteTarifa
+import com.example.teqmed.domain.model.PropiedadVehiculo
+import com.example.teqmed.domain.model.ResultadoTarifa
+import com.example.teqmed.domain.model.SentidoTraslado
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TripViewModelsTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() { Dispatchers.setMain(testDispatcher) }
+
+    @After
+    fun tearDown() { Dispatchers.resetMain() }
+
+    @Test
+    fun inicioTrasladoViewModel_validaCamposYRegistraConSincronizacion() = runTest {
+        val destinoDao = mockk<DestinoDao>()
+        val vehiculoDao = mockk<VehiculoDao>()
+        val trasladoDao = mockk<TrasladoDao>(relaxed = true)
+        val trasladoRepo = mockk<TrasladoRepository>(relaxed = true)
+
+        every { destinoDao.obtenerActivos() } returns flowOf(listOf(DestinoEntity(1L, "HGGB", "SSC", "HOSPITAL", "Concepción", 5.2)))
+        every { vehiculoDao.obtenerActivos() } returns flowOf(listOf(VehiculoEntity("KJTR45", "Toyota", "Hilux", "EMPRESA", "DIESEL", 12.0)))
+
+        val vm = InicioTrasladoViewModel(destinoDao, vehiculoDao, trasladoDao, 3L, trasladoRepo)
+        assertEquals(1, vm.uiState.value.destinosDisponibles.size)
+
+        vm.iniciarTraslado() // invalido
+        assertNotNull(vm.uiState.value.destinoError)
+
+        vm.onSentidoChange(SentidoTraslado.RETORNO)
+        vm.onDestinoChange(1L)
+        vm.onVehiculoChange("KJTR45")
+        vm.onOdometroChange("15000")
+        vm.onUbicacionCapturada(-36.82, -73.04)
+        vm.iniciarTraslado()
+
+        assertNotNull(vm.uiState.value.trasladoIniciadoId)
+        coVerify { trasladoDao.insertar(match { it.vehiculoPatente == "KJTR45" && it.sentido == "RETORNO" }) }
+        coVerify { trasladoRepo.sincronizarTraslado(any(), emptyList()) }
+    }
+
+    @Test
+    fun cierreTrasladoViewModel_calculaPersistePeajesYSincroniza() = runTest {
+        val tarifaRepo = mockk<TarifaCombustibleRepository>()
+        val paramDao = mockk<ParametroSistemaDao>()
+        val trasladoDao = mockk<TrasladoDao>(relaxed = true)
+        val peajeDao = mockk<PeajeDao>(relaxed = true)
+        val trasladoRepo = mockk<TrasladoRepository>(relaxed = true)
+
+        val enCurso = TrasladoEntity("t-1", 3L, "KJTR45", 1L, "IDA", 1000L, odometroInicial = 1000.0)
+        coEvery { tarifaRepo.obtenerPrecioLitroVigente() } returns ResultadoTarifa(1240.0, FuenteTarifa.ONLINE)
+        coEvery { paramDao.obtenerPorTipo("UMBRAL_DESVIACION_PORCENTAJE") } returns ParametroSistemaEntity(2L, "UMBRAL_DESVIACION_PORCENTAJE", 10.0)
+        coEvery { paramDao.obtenerPorTipo("UMBRAL_DESVIACION_KM_ABSOLUTO") } returns ParametroSistemaEntity(3L, "UMBRAL_DESVIACION_KM_ABSOLUTO", 5.0)
+        coEvery { trasladoDao.obtenerPorId("t-1") } returns enCurso
+
+        val vm = CierreTrasladoViewModel(
+            trasladoId = "t-1",
+            odometroInicial = 1000.0,
+            distanciaOficialKm = 100.0,
+            propiedadVehiculo = PropiedadVehiculo.EMPRESA,
+            rendimientoKmL = 12.0,
+            tarifaRepo = tarifaRepo,
+            parametroDao = paramDao,
+            trasladoDao = trasladoDao,
+            peajeDao = peajeDao,
+            trasladoRepo = trasladoRepo
+        )
+
+        vm.onOdometroFinalChange("1100")
+        vm.onUbicacionGpsCapturada(-36.60, -72.10)
+        vm.agregarPeaje()
+        val peajeId = vm.uiState.value.peajes.first().id
+        vm.onMontoPeajeChange(peajeId, "2500")
+        vm.onFotoPeajeCapturada(peajeId, "file://peaje.jpg")
+        vm.cerrarTraslado()
+
+        assertTrue(vm.uiState.value.trasladoCerradoExitoso)
+        coVerify { trasladoDao.actualizar(match { it.estado == "FINALIZADO" && it.montoPeajes == 2500 }) }
+        coVerify { peajeDao.insertarTodos(match { it.size == 1 && it.first().monto == 2500 }) }
+        coVerify { trasladoRepo.sincronizarTraslado(any(), any()) }
+    }
+}
