@@ -1,17 +1,41 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+# ==========================================
+# Monorepo TeqRuta (Android + Spring Boot)
+# ==========================================
 
-/.idea/deviceManager.xml
+# --- Android / Gradle (teqruta/) ---
+*.iml
+.gradle/
+**/build/
+local.properties
+**/local.properties
+.idea/
+**/.idea/
+.kotlin/
+**/.kotlin/
+captures/
+**/captures/
+.externalNativeBuild/
+**/.externalNativeBuild/
+.cxx/
+**/.cxx/
+
+# Excepciones requeridas para reproducibilidad y rúbrica IE 3.3.1 (APK firmado y .jks)
+!teqruta/gradle/wrapper/gradle-wrapper.jar
+!teqruta/keystore/teqruta-release.jks
+!teqruta/apk/TeqRuta-release.apk
+
+# --- Backend Spring Boot / Maven / H2 runtime (backend/) ---
+**/target/
+*.log
+backend/**/data/*.mv.db
+backend/**/data/*.trace.db
+backend/**/data/*.lock.db
+
+# --- Sistema Operativo / Editores / Agentes ---
+.superpowers/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+~$*
+.vscode/
