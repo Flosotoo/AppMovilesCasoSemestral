@@ -1,0 +1,130 @@
+package com.teqmed.traslados;
+
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class TrasladoControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @Order(1)
+    void creacionUpsertIdempotenteCierreConPeajesResolucionYEliminacion() throws Exception {
+        String uuid = "11111111-2222-3333-4444-555555555555";
+
+        String checkInJson = """
+                {
+                  "id": "11111111-2222-3333-4444-555555555555",
+                  "tecnicoId": 3,
+                  "vehiculoPatente": "KJTR45",
+                  "destinoId": 5,
+                  "sentido": "IDA",
+                  "timestampInicio": 1700000000000,
+                  "odometroInicial": 10000.0,
+                  "latitudInicio": -36.8269,
+                  "longitudInicio": -73.0497,
+                  "estado": "EN_CURSO",
+                  "peajes": []
+                }
+                """;
+
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(checkInJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id", is(uuid)))
+                .andExpect(jsonPath("$.estado", is("EN_CURSO")));
+
+        // Reenvio idempotente del mismo UUID con cierre y 2 peajes (SincronizadorTraslados)
+        String cierreUpsertJson = """
+                {
+                  "id": "11111111-2222-3333-4444-555555555555",
+                  "tecnicoId": 3,
+                  "vehiculoPatente": "KJTR45",
+                  "destinoId": 5,
+                  "sentido": "IDA",
+                  "timestampInicio": 1700000000000,
+                  "timestampFin": 1700003600000,
+                  "odometroInicial": 10000.0,
+                  "odometroFinal": 10100.0,
+                  "montoPeajes": 4500,
+                  "costoTotal": 14833.33,
+                  "precioLitroAplicado": 1240.0,
+                  "porcentajeDesviacion": 2.04,
+                  "desviacionDetectada": false,
+                  "estado": "FINALIZADO",
+                  "peajes": [
+                    { "monto": 2500, "fotoUri": "file:///peaje1.jpg", "timestampFoto": 1700001800000 },
+                    { "monto": 2000, "fotoUri": "file:///peaje2.jpg", "timestampFoto": 1700002800000 }
+                  ]
+                }
+                """;
+
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cierreUpsertJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado", is("FINALIZADO")))
+                .andExpect(jsonPath("$.peajes", hasSize(2)));
+
+        // Consulta de peajes 1:N
+        mockMvc.perform(get("/api/traslados/" + uuid + "/peajes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)));
+
+        // Actualizacion via PUT reemplazando peajes sin duplicar
+        mockMvc.perform(put("/api/traslados/" + uuid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cierreUpsertJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.peajes", hasSize(2)));
+
+        // Resolucion de Jefatura (PATCH)
+        String resolucionJson = """
+                {
+                  "jefeResolucionId": 2,
+                  "decisionResolucion": "VALIDADO",
+                  "comentarioResolucion": "Ruta Chillan conforme"
+                }
+                """;
+        mockMvc.perform(patch("/api/traslados/" + uuid + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resolucionJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado", is("VALIDADO")))
+                .andExpect(jsonPath("$.decisionResolucion", is("VALIDADO")));
+
+        // Filtros GET
+        mockMvc.perform(get("/api/traslados").param("tecnicoId", "3").param("estado", "VALIDADO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+
+        // Eliminacion (DELETE) con cascada sobre peajes
+        mockMvc.perform(delete("/api/traslados/" + uuid))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/traslados/" + uuid))
+                .andExpect(status().isNotFound());
+    }
+}
