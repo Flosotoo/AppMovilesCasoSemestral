@@ -133,7 +133,8 @@ class JefeHomeViewModel(
                 if (trasladoRepo != null) {
                     trasladoRepo.resolverTraslado(actualizado)
                 } else {
-                    trasladoDao.actualizar(actualizado)
+                    // Sin repositorio queda pendiente para que el sincronizador la suba
+                    trasladoDao.actualizar(actualizado.copy(estadoSincronizacion = "PENDIENTE_OFFLINE"))
                 }
                 _uiState.update { it.copy(guardando = false, trasladoParaResolver = null) }
             } catch (e: Exception) {

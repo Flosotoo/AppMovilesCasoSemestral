@@ -1,5 +1,6 @@
 package com.example.teqmed.data.remote
 
+import com.example.teqmed.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -9,14 +10,18 @@ import java.util.concurrent.TimeUnit
 /**
  * Proveedor centralizado de clientes HTTP Retrofit para:
  * 1. API Externa publica de tipo de cambio (https://open.er-api.com/)
- * 2. Microservicios propios Spring Boot en emulador Android (10.0.2.2:8081, 8082, 8083)
+ * 2. Microservicios propios Spring Boot (puertos 8081, 8082, 8083)
+ *
+ * El host de los microservicios viene de BuildConfig.API_HOST, que se define en build.gradle.kts.
+ * Por defecto es 10.0.2.2 (emulador). Para un telefono fisico se compila con
+ * -Pteqruta.apiHost=<IP del PC>, sin tocar el codigo.
  */
 object RetrofitClient {
 
     const val BASE_URL_TIPO_CAMBIO = "https://open.er-api.com/"
-    const val BASE_URL_USUARIOS = "http://10.0.2.2:8081/"
-    const val BASE_URL_MAESTROS = "http://10.0.2.2:8082/"
-    const val BASE_URL_TRASLADOS = "http://10.0.2.2:8083/"
+    val BASE_URL_USUARIOS = "http://${BuildConfig.API_HOST}:8081/"
+    val BASE_URL_MAESTROS = "http://${BuildConfig.API_HOST}:8082/"
+    val BASE_URL_TRASLADOS = "http://${BuildConfig.API_HOST}:8083/"
 
     private val okHttpClient: OkHttpClient by lazy {
         val logging = HttpLoggingInterceptor().apply {

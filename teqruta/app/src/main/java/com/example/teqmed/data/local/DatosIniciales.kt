@@ -239,30 +239,29 @@ object DatosIniciales {
         )
     }
 
+    /**
+     * Cada parametro se siembra solo si falta, asi un telefono que ya tenia datos
+     * recibe los precios por tipo de combustible sin reinstalar la app.
+     * Precios en pesos chilenos por litro (CLP/L), referencia CNE.
+     * PRECIO_COMBUSTIBLE_LITRO_CNE es el de gasolina 93 (clave original, se mantuvo por compatibilidad).
+     */
     private suspend fun sembrarParametros(db: TeqRutaDatabase) {
-        if (db.parametroSistemaDao().contar() > 0) return
+        val fuenteCne = "Comisión Nacional de Energía (CNE / Energía Abierta)"
+        val fuenteTeqmed = "Norma de Auditoría Operacional TEQMED SpA"
+        sembrarParametroSiFalta(db, "PRECIO_COMBUSTIBLE_LITRO_CNE", 1240.0, fuenteCne)
+        sembrarParametroSiFalta(db, "PRECIO_LITRO_GASOLINA_95", 1290.0, fuenteCne)
+        sembrarParametroSiFalta(db, "PRECIO_LITRO_GASOLINA_97", 1340.0, fuenteCne)
+        sembrarParametroSiFalta(db, "PRECIO_LITRO_DIESEL", 1010.0, fuenteCne)
+        sembrarParametroSiFalta(db, "UMBRAL_DESVIACION_PORCENTAJE", 10.0, fuenteTeqmed) // 10% (RN03)
+        sembrarParametroSiFalta(db, "UMBRAL_DESVIACION_KM_ABSOLUTO", 5.0, fuenteTeqmed) // 5 km (RN03)
+    }
 
-        db.parametroSistemaDao().insertar(
-            ParametroSistemaEntity(
-                tipo = "PRECIO_COMBUSTIBLE_LITRO_CNE",
-                valor = 1240.0, // pesos chilenos por litro (CLP/L), referencia CNE
-                fuenteReferencia = "Comisión Nacional de Energía (CNE / Energía Abierta)"
+    private suspend fun sembrarParametroSiFalta(db: TeqRutaDatabase, tipo: String, valor: Double, fuente: String) {
+        if (db.parametroSistemaDao().obtenerPorTipo(tipo) == null) {
+            db.parametroSistemaDao().insertar(
+                ParametroSistemaEntity(tipo = tipo, valor = valor, fuenteReferencia = fuente)
             )
-        )
-        db.parametroSistemaDao().insertar(
-            ParametroSistemaEntity(
-                tipo = "UMBRAL_DESVIACION_PORCENTAJE",
-                valor = 10.0, // 10% de tolerancia bidireccional (RN03)
-                fuenteReferencia = "Norma de Auditoría Operacional TEQMED SpA"
-            )
-        )
-        db.parametroSistemaDao().insertar(
-            ParametroSistemaEntity(
-                tipo = "UMBRAL_DESVIACION_KM_ABSOLUTO",
-                valor = 5.0, // 5 km de diferencia absoluta mínima de alerta (RN03)
-                fuenteReferencia = "Norma de Auditoría Operacional TEQMED SpA"
-            )
-        )
+        }
     }
 
     private suspend fun actualizarClavesSiCorresponde(db: TeqRutaDatabase) {

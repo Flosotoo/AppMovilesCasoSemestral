@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
                     launch(Dispatchers.IO) {
                         runCatching { usuarioRepo.sincronizarDesdeRemoto() }
                         runCatching { maestroRepo.sincronizarDesdeRemoto() }
+                        // Despues de usuarios y maestros, porque los traslados dependen de ellos (FK)
+                        runCatching { trasladoRepo.sincronizarDesdeRemoto() }
                     }
                 }
 
@@ -172,6 +174,13 @@ private fun SplashInicialScreen() {
             Spacer(modifier = Modifier.height(24.dp))
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
         }
+    }
+}
+
+@Composable
+private fun CargandoDatos() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
     }
 }
 
@@ -313,50 +322,67 @@ fun TeqRutaApp(
                             PantallaTecnico.CIERRE_TRASLADO -> {
                                 val traslado = trasladoSeleccionadoParaCierre
                                 if (traslado != null) {
-                                    val destino = destinosMap[traslado.destinoId]
-                                    var vehiculoEntity by remember { mutableStateOf<com.example.teqmed.data.local.VehiculoEntity?>(null) }
+                                    // El vehiculo y el destino se leen de Room ANTES de crear el ViewModel.
+                                    // Antes el ViewModel se creaba con el vehiculo aun en null y quedaba
+                                    // calculando con 12 km/L y EMPRESA para todos los traslados.
+                                    var vehiculoEntity by remember(traslado.id) { mutableStateOf<com.example.teqmed.data.local.VehiculoEntity?>(null) }
+                                    var destino by remember(traslado.id) { mutableStateOf<DestinoEntity?>(null) }
+                                    var datosCargados by remember(traslado.id) { mutableStateOf(false) }
 
-                                    androidx.compose.runtime.LaunchedEffect(traslado.vehiculoPatente) {
+                                    LaunchedEffect(traslado.id) {
                                         vehiculoEntity = db.vehiculoDao().obtenerPorPatente(traslado.vehiculoPatente)
+                                        destino = db.destinoDao().obtenerPorId(traslado.destinoId)
+                                        datosCargados = true
                                     }
 
-                                    val propiedad = try {
-                                        PropiedadVehiculo.valueOf(vehiculoEntity?.propiedad ?: PropiedadVehiculo.EMPRESA.name)
-                                    } catch (_: Exception) {
-                                        PropiedadVehiculo.EMPRESA
-                                    }
-
-                                    val rendimiento = vehiculoEntity?.rendimientoKmL ?: 12.0
-                                    val distOficial = destino?.distanciaOficialKm ?: 50.0
-                                    val sentido = try {
-                                        SentidoTraslado.valueOf(traslado.sentido)
-                                    } catch (_: Exception) {
-                                        SentidoTraslado.IDA
-                                    }
-
-                                    val cierreViewModel = remember(traslado.id) {
-                                        CierreTrasladoViewModel(
-                                            trasladoId = traslado.id,
-                                            odometroInicial = traslado.odometroInicial,
-                                            distanciaOficialKm = distOficial,
-                                            propiedadVehiculo = propiedad,
-                                            rendimientoKmL = rendimiento,
-                                            sentido = sentido,
-                                            tarifaRepo = tarifaRepo,
-                                            parametroDao = db.parametroSistemaDao(),
-                                            trasladoDao = db.trasladoDao(),
-                                            peajeDao = db.peajeDao(),
-                                            trasladoRepo = trasladoRepo
-                                        )
-                                    }
-
-                                    CierreTrasladoScreen(
-                                        viewModel = cierreViewModel,
-                                        onTrasladoFinalizado = {
-                                            pantallaTecnicoActual = PantallaTecnico.HOME
-                                            trasladoSeleccionadoParaCierre = null
+                                    val vehiculo = vehiculoEntity
+                                    val destinoCargado = destino
+                                    when {
+                                        !datosCargados -> CargandoDatos()
+                                        vehiculo == null || destinoCargado == null -> {
+                                            Text(
+                                                text = "No se encontró el vehículo o el destino de este traslado en el teléfono. Sincroniza con conexión e inténtalo de nuevo.",
+                                                modifier = Modifier.padding(24.dp)
+                                            )
                                         }
-                                    )
+                                        else -> {
+                                            val propiedad = try {
+                                                PropiedadVehiculo.valueOf(vehiculo.propiedad)
+                                            } catch (_: Exception) {
+                                                PropiedadVehiculo.EMPRESA
+                                            }
+                                            val sentido = try {
+                                                SentidoTraslado.valueOf(traslado.sentido)
+                                            } catch (_: Exception) {
+                                                SentidoTraslado.IDA
+                                            }
+
+                                            val cierreViewModel = remember(traslado.id) {
+                                                CierreTrasladoViewModel(
+                                                    trasladoId = traslado.id,
+                                                    odometroInicial = traslado.odometroInicial,
+                                                    distanciaOficialKm = destinoCargado.distanciaOficialKm,
+                                                    propiedadVehiculo = propiedad,
+                                                    rendimientoKmL = vehiculo.rendimientoKmL,
+                                                    sentido = sentido,
+                                                    tarifaRepo = tarifaRepo,
+                                                    parametroDao = db.parametroSistemaDao(),
+                                                    trasladoDao = db.trasladoDao(),
+                                                    peajeDao = db.peajeDao(),
+                                                    trasladoRepo = trasladoRepo,
+                                                    tipoCombustible = vehiculo.tipoCombustible
+                                                )
+                                            }
+
+                                            CierreTrasladoScreen(
+                                                viewModel = cierreViewModel,
+                                                onTrasladoFinalizado = {
+                                                    pantallaTecnicoActual = PantallaTecnico.HOME
+                                                    trasladoSeleccionadoParaCierre = null
+                                                }
+                                            )
+                                        }
+                                    }
                                 } else {
                                     pantallaTecnicoActual = PantallaTecnico.HOME
                                 }
@@ -365,6 +391,10 @@ fun TeqRutaApp(
                     }
 
                     CodigoRol.JEFE -> {
+                        // Al entrar baja los traslados de todos los tecnicos desde ms-traslados
+                        LaunchedEffect(sesion.id) {
+                            runCatching { trasladoRepo.sincronizarDesdeRemoto() }
+                        }
                         val jefeViewModel = remember {
                             JefeHomeViewModel(
                                 trasladoDao = db.trasladoDao(),
@@ -402,6 +432,9 @@ fun TeqRutaApp(
                     }
 
                     CodigoRol.GERENCIA -> {
+                        LaunchedEffect(sesion.id) {
+                            runCatching { trasladoRepo.sincronizarDesdeRemoto() }
+                        }
                         val reportesViewModel = remember {
                             com.example.teqmed.ui.gerencia.ReportesGerenciaViewModel(
                                 trasladoDao = db.trasladoDao(),

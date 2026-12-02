@@ -121,22 +121,16 @@ fun ParametrosAdminScreen(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                // Campo Precio por Litro en pesos chilenos (referencia CNE)
-                OutlinedTextField(
-                    value = state.precioLitro,
-                    onValueChange = viewModel::onPrecioLitroChange,
-                    label = { Text("Precio por litro (CLP/L)") },
-                    placeholder = { Text("1240") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = state.precioLitroError != null,
-                    supportingText = {
-                        state.precioLitroError?.let {
-                            Text(text = it, color = MaterialTheme.colorScheme.error)
-                        } ?: Text("Pesos chilenos por litro, según referencia CNE (bencinaenlinea.cl)")
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                // Precios por litro en pesos chilenos, uno por combustible (referencia CNE)
+                Text(
+                    text = "Precios por litro (CLP/L), según referencia CNE (bencinaenlinea.cl)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                CampoPrecioLitro("Gasolina 93", state.precioLitro, state.precioLitroError, viewModel::onPrecioLitroChange)
+                CampoPrecioLitro("Gasolina 95", state.precioLitro95, state.precioLitro95Error, viewModel::onPrecioLitro95Change)
+                CampoPrecioLitro("Gasolina 97", state.precioLitro97, state.precioLitro97Error, viewModel::onPrecioLitro97Change)
+                CampoPrecioLitro("Diésel", state.precioLitroDiesel, state.precioLitroDieselError, viewModel::onPrecioLitroDieselChange)
 
                 // Campo Umbral Porcentual
                 OutlinedTextField(
@@ -266,7 +260,7 @@ fun ParametrosAdminScreen(
         ) {
             Icon(Icons.Default.CloudSync, contentDescription = null)
             Spacer(modifier = Modifier.size(8.dp))
-            Text("Sincronizar precio con el servidor")
+            Text("Sincronizar precios con el servidor")
         }
 
         // Tarjeta de API Externa via Retrofit (open.er-api.com - IE 3.1.4: sin interferir con Room ni MS)
@@ -326,4 +320,24 @@ fun ParametrosAdminScreen(
             }
         }
     }
+}
+
+/** Campo numerico de precio por litro (CLP/L) para un tipo de combustible. */
+@Composable
+private fun CampoPrecioLitro(
+    combustible: String,
+    valor: String,
+    error: String?,
+    onCambio: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = valor,
+        onValueChange = onCambio,
+        label = { Text("$combustible (CLP/L)") },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = error != null,
+        supportingText = error?.let { { Text(text = it, color = MaterialTheme.colorScheme.error) } },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
 }

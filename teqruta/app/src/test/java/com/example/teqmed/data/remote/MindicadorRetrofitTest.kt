@@ -39,7 +39,7 @@ class MindicadorRetrofitTest {
             ParametroDto(tipo = "PRECIO_COMBUSTIBLE_LITRO_CNE", valor = 1285.0, fuenteReferencia = "Ajuste Manual Administrador")
         )
 
-        val precio = ClienteTarifaServidor(api).consultarPrecioOnline()
+        val precio = ClienteTarifaServidor(api).consultarPrecioOnline("PRECIO_COMBUSTIBLE_LITRO_CNE")
 
         // El precio llega tal cual en pesos chilenos por litro
         assertEquals(1285.0, precio, 0.01)
@@ -50,7 +50,7 @@ class MindicadorRetrofitTest {
         val api = mockk<MaestrosApiService>()
         coEvery { api.listarParametros() } returns emptyList()
 
-        ClienteTarifaServidor(api).consultarPrecioOnline()
+        ClienteTarifaServidor(api).consultarPrecioOnline("PRECIO_COMBUSTIBLE_LITRO_CNE")
     }
 
     @Test(expected = IOException::class)
@@ -58,7 +58,7 @@ class MindicadorRetrofitTest {
         val api = mockk<MaestrosApiService>()
         coEvery { api.listarParametros() } throws IOException("ms-flota-destinos offline")
 
-        ClienteTarifaServidor(api).consultarPrecioOnline()
+        ClienteTarifaServidor(api).consultarPrecioOnline("PRECIO_COMBUSTIBLE_LITRO_CNE")
     }
 
     @Test

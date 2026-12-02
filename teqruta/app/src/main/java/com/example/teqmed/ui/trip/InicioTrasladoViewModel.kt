@@ -84,13 +84,35 @@ class InicioTrasladoViewModel(
             _uiState.update { it.copy(guardando = true, errorGeneral = null) }
             try {
                 val odoIni = validado.odometroInicial.toDouble()
+                val patente = validado.vehiculoSeleccionadoPatente!!
+
+                // Regla de negocio: un tecnico no puede tener dos traslados en curso a la vez
+                if (trasladoDao.obtenerTrasladoEnCurso(tecnicoId) != null) {
+                    _uiState.update {
+                        it.copy(guardando = false, errorGeneral = "Ya tienes un traslado en curso. Ciérralo antes de iniciar otro.")
+                    }
+                    return@launch
+                }
+
+                // El odometro no puede ser menor al ultimo kilometraje registrado para el vehiculo
+                val ultimoOdometro = trasladoDao.obtenerUltimoOdometro(patente)
+                if (ultimoOdometro != null && odoIni < ultimoOdometro) {
+                    _uiState.update {
+                        it.copy(
+                            guardando = false,
+                            odometroInicialError = "Debe ser al menos ${ultimoOdometro.toInt()} km (último registro del vehículo)"
+                        )
+                    }
+                    return@launch
+                }
+
                 val nuevoId = UUID.randomUUID().toString()
                 val now = System.currentTimeMillis()
 
                 val entidad = TrasladoEntity(
                     id = nuevoId,
                     tecnicoId = tecnicoId,
-                    vehiculoPatente = validado.vehiculoSeleccionadoPatente!!,
+                    vehiculoPatente = patente,
                     destinoId = validado.destinoSeleccionadoId!!,
                     sentido = validado.sentido.name,
                     timestampInicio = now,

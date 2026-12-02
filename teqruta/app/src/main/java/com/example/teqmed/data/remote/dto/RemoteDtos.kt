@@ -202,6 +202,39 @@ data class ResolucionRequestDto(
     @SerializedName("comentarioResolucion") val comentarioResolucion: String
 )
 
+/** Traslado que viene del servidor: queda SINCRONIZADO porque ya esta en ms-traslados. */
+fun TrasladoRemotoDto.toEntity(): TrasladoEntity = TrasladoEntity(
+    id = id,
+    tecnicoId = tecnicoId,
+    vehiculoPatente = vehiculoPatente,
+    destinoId = destinoId,
+    sentido = sentido,
+    timestampInicio = timestampInicio,
+    timestampFin = timestampFin,
+    odometroInicial = odometroInicial,
+    odometroFinal = odometroFinal,
+    latitudInicio = latitudInicio,
+    longitudInicio = longitudInicio,
+    timestampGpsInicio = timestampGpsInicio,
+    latitudFin = latitudFin,
+    longitudFin = longitudFin,
+    timestampGpsFin = timestampGpsFin,
+    montoPeajes = montoPeajes,
+    fotoPeajeUri = fotoPeajeUri,
+    timestampFotoPeaje = timestampFotoPeaje,
+    costoTotal = costoTotal,
+    precioLitroAplicado = precioLitroAplicado,
+    tarifaKmAplicada = tarifaKmAplicada,
+    porcentajeDesviacion = porcentajeDesviacion,
+    desviacionDetectada = desviacionDetectada,
+    estado = estado,
+    estadoSincronizacion = "SINCRONIZADO",
+    jefeResolucionId = jefeResolucionId,
+    decisionResolucion = decisionResolucion,
+    comentarioResolucion = comentarioResolucion,
+    timestampResolucion = timestampResolucion
+)
+
 fun TrasladoEntity.toRemoteDto(peajes: List<PeajeEntity> = emptyList()): TrasladoRemotoDto = TrasladoRemotoDto(
     id = id,
     tecnicoId = tecnicoId,

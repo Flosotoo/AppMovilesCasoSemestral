@@ -3,6 +3,7 @@ package com.teqmed.traslados.controller;
 import com.teqmed.traslados.model.Peaje;
 import com.teqmed.traslados.model.Traslado;
 import com.teqmed.traslados.repository.TrasladoRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -53,6 +54,9 @@ public class TrasladoController {
     @PostMapping
     @Transactional
     public ResponseEntity<Traslado> guardarOSincronizar(@RequestBody Traslado entrante) {
+        if (!Traslado.ESTADOS_VALIDOS.contains(entrante.getEstado())) {
+            return ResponseEntity.badRequest().build();
+        }
         String id = (entrante.getId() == null || entrante.getId().isBlank())
                 ? UUID.randomUUID().toString()
                 : entrante.getId();
@@ -62,6 +66,12 @@ public class TrasladoController {
             nuevo.setId(id);
             return nuevo;
         });
+        // Un envio atrasado (por ejemplo un reintento del tecnico despues de que el jefe ya
+        // valido) no puede devolver el traslado a un estado anterior. Se responde 200 con lo
+        // que ya hay en el servidor para que la app no lo siga reintentando.
+        if (Traslado.nivelEstado(entrante.getEstado()) < Traslado.nivelEstado(destino.getEstado())) {
+            return ResponseEntity.ok(destino);
+        }
         destino.copiarCamposDesde(entrante);
         return ResponseEntity.ok(trasladoRepo.save(destino));
     }
@@ -69,16 +79,34 @@ public class TrasladoController {
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<Traslado> actualizar(@PathVariable String id, @RequestBody Traslado datos) {
+        if (!Traslado.ESTADOS_VALIDOS.contains(datos.getEstado())) {
+            return ResponseEntity.badRequest().build();
+        }
         return trasladoRepo.findById(id).map(existente -> {
+            if (Traslado.nivelEstado(datos.getEstado()) < Traslado.nivelEstado(existente.getEstado())) {
+                return ResponseEntity.ok(existente);
+            }
             existente.copiarCamposDesde(datos);
             return ResponseEntity.ok(trasladoRepo.save(existente));
         }).orElse(ResponseEntity.notFound().build());
     }
 
+    /**
+     * Resolucion de jefatura.
+     * - 400 si la decision no es VALIDADO, OBSERVADO o RECHAZADO.
+     * - 409 si el traslado no esta FINALIZADO u OBSERVADO (no se resuelve uno en curso ni uno ya cerrado).
+     */
     @PatchMapping("/{id}/resolucion")
     @Transactional
     public ResponseEntity<Traslado> resolver(@PathVariable String id, @RequestBody ResolucionRequest req) {
+        if (req.decisionResolucion() == null || Traslado.nivelEstado(req.decisionResolucion()) != 2) {
+            return ResponseEntity.badRequest().build();
+        }
         return trasladoRepo.findById(id).map(existente -> {
+            String actual = existente.getEstado();
+            if (!"FINALIZADO".equals(actual) && !"OBSERVADO".equals(actual)) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).<Traslado>build();
+            }
             existente.setEstado(req.decisionResolucion());
             existente.setJefeResolucionId(req.jefeResolucionId());
             existente.setDecisionResolucion(req.decisionResolucion());

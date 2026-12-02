@@ -172,6 +172,10 @@ interface TrasladoDao {
     @Query("SELECT * FROM traslados WHERE tecnico_id = :tecnicoId AND estado = 'EN_CURSO' LIMIT 1")
     suspend fun obtenerTrasladoEnCurso(tecnicoId: Long): TrasladoEntity?
 
+    /** Ultimo kilometraje registrado para un vehiculo (mayor odometro final o inicial). */
+    @Query("SELECT MAX(COALESCE(odometro_final, odometro_inicial)) FROM traslados WHERE vehiculo_patente = :patente")
+    suspend fun obtenerUltimoOdometro(patente: String): Double?
+
     @Query("SELECT * FROM traslados WHERE id = :id LIMIT 1")
     suspend fun obtenerPorId(id: String): TrasladoEntity?
 

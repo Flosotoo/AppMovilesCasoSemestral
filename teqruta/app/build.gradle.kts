@@ -28,6 +28,13 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Host de los microservicios Spring Boot. Por defecto 10.0.2.2 (el PC visto desde el emulador).
+        // Para un telefono fisico en la misma red Wi-Fi se compila con la IP del PC, por ejemplo:
+        //   .\gradlew :app:assembleRelease -Pteqruta.apiHost=192.168.1.50
+        // (esa IP tambien debe agregarse en res/xml/network_security_config.xml)
+        val apiHost = (project.findProperty("teqruta.apiHost") as String?) ?: "10.0.2.2"
+        buildConfigField("String", "API_HOST", "\"$apiHost\"")
     }
 
     testCoverage {
@@ -64,6 +71,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

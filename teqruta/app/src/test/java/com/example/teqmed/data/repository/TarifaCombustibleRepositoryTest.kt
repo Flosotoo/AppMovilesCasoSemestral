@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.IOException
 
@@ -35,10 +36,42 @@ class TarifaCombustibleRepositoryTest {
         var responderExito: Boolean = true,
         var precioAResponder: Double = 1350.0
     ) : ClienteTarifaCne {
-        override suspend fun consultarPrecioOnline(): Double {
+        val tiposConsultados = mutableListOf<String>()
+        override suspend fun consultarPrecioOnline(tipoParametro: String): Double {
+            tiposConsultados += tipoParametro
             if (responderExito) return precioAResponder
             throw IOException("Sin conexion a red (Modo Avion)")
         }
+    }
+
+    @Test
+    fun sinServidorYSinDatoLocal_devuelveNullEnVezDeUnPrecioInventado() = runBlocking {
+        val repo = TarifaCombustibleRepository(FakeCliente(responderExito = false), FakeDao())
+
+        assertNull(repo.obtenerPrecioLitroVigente("PRECIO_LITRO_DIESEL"))
+    }
+
+    @Test
+    fun consultaElPrecioDelCombustiblePedido() = runBlocking {
+        val cliente = FakeCliente(responderExito = true, precioAResponder = 1010.0)
+        val dao = FakeDao()
+        val repo = TarifaCombustibleRepository(cliente, dao)
+
+        val resultado = repo.obtenerPrecioLitroVigente("PRECIO_LITRO_DIESEL")
+
+        assertEquals(1010.0, resultado!!.precioLitro, 0.001)
+        assertEquals(listOf("PRECIO_LITRO_DIESEL"), cliente.tiposConsultados)
+        assertEquals("PRECIO_LITRO_DIESEL", dao.entidadGuardada!!.tipo)
+    }
+
+    @Test
+    fun sincronizacionExplicita_actualizaLosCuatroPrecios() = runBlocking {
+        val cliente = FakeCliente(responderExito = true, precioAResponder = 1300.0)
+        val repo = TarifaCombustibleRepository(cliente, FakeDao())
+
+        repo.sincronizarConCneOnline()
+
+        assertEquals(TarifaCombustibleRepository.PARAMETROS_PRECIO, cliente.tiposConsultados)
     }
 
     @Test
@@ -49,7 +82,7 @@ class TarifaCombustibleRepositoryTest {
 
         val resultado = repo.obtenerPrecioLitroVigente()
 
-        assertEquals(1350.0, resultado.precioLitro, 0.001)
+        assertEquals(1350.0, resultado!!.precioLitro, 0.001)
         assertEquals(FuenteTarifa.ONLINE, resultado.fuente)
         assertNotNull(dao.entidadGuardada)
         assertEquals(1350.0, dao.entidadGuardada!!.valor, 0.001)
@@ -70,7 +103,7 @@ class TarifaCombustibleRepositoryTest {
 
         val resultado = repo.obtenerPrecioLitroVigente()
 
-        assertEquals(1240.0, resultado.precioLitro, 0.001)
+        assertEquals(1240.0, resultado!!.precioLitro, 0.001)
         assertEquals(FuenteTarifa.ROOM_CACHE, resultado.fuente)
     }
 
@@ -88,7 +121,7 @@ class TarifaCombustibleRepositoryTest {
         val repo = TarifaCombustibleRepository(cliente, dao)
 
         val vigente = repo.obtenerPrecioLitroVigente()
-        assertEquals(1400.0, vigente.precioLitro, 0.001)
+        assertEquals(1400.0, vigente!!.precioLitro, 0.001)
         assertEquals(FuenteTarifa.ROOM_CACHE, vigente.fuente)
 
         val forzado = repo.sincronizarConCneOnline()

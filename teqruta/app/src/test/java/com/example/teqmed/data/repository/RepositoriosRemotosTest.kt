@@ -16,6 +16,7 @@ import com.example.teqmed.data.remote.TrasladosApiService
 import com.example.teqmed.data.remote.UsuariosApiService
 import com.example.teqmed.data.remote.dto.DestinoDto
 import com.example.teqmed.data.remote.dto.LoginResponseDto
+import com.example.teqmed.data.remote.dto.PeajeRemotoDto
 import com.example.teqmed.data.remote.dto.TrasladoRemotoDto
 import com.example.teqmed.data.remote.dto.UsuarioDto
 import com.example.teqmed.data.remote.dto.VehiculoDto
@@ -189,8 +190,44 @@ class RepositoriosRemotosTest {
         // Resolucion de jefatura sincronizada
         coEvery { api.resolverTraslado(eq("uuid-test-1"), any()) } returns TrasladoRemotoDto(id = "uuid-test-1", tecnicoId = 3L, vehiculoPatente = "KJTR45", destinoId = 1L, timestampInicio = 1000L, odometroInicial = 100.0, estado = "VALIDADO")
         repo.resolverTraslado(t.copy(estado = "VALIDADO", jefeResolucionId = 2L, decisionResolucion = "VALIDADO", comentarioResolucion = "OK"))
-        coVerify { trasladoDao.actualizar(match { it.estado == "VALIDADO" }) }
+        coVerify { trasladoDao.actualizar(match { it.estado == "VALIDADO" && it.estadoSincronizacion == "PENDIENTE_OFFLINE" }) }
         coVerify { api.resolverTraslado(eq("uuid-test-1"), any()) }
+        coVerify(exactly = 2) { trasladoDao.marcarSincronizado("uuid-test-1") }
+
+        // Sin red: la resolucion queda PENDIENTE_OFFLINE y NO se marca sincronizada (el sincronizador la reintenta)
+        coEvery { api.resolverTraslado(any(), any()) } throws IOException("offline")
+        repo.resolverTraslado(t.copy(estado = "RECHAZADO", jefeResolucionId = 2L, decisionResolucion = "RECHAZADO", comentarioResolucion = "No"))
+        coVerify { trasladoDao.actualizar(match { it.estado == "RECHAZADO" && it.estadoSincronizacion == "PENDIENTE_OFFLINE" }) }
+        coVerify(exactly = 2) { trasladoDao.marcarSincronizado("uuid-test-1") }
+    }
+
+    @Test
+    fun trasladoRepository_bajaTrasladosDelServidorSinPisarCambiosLocalesPendientes() = runTest {
+        val trasladoDao = mockk<TrasladoDao>(relaxed = true)
+        val peajeDao = mockk<PeajeDao>(relaxed = true)
+        val api = mockk<TrasladosApiService>()
+        val repo = TrasladoRepository(trasladoDao, peajeDao, api, testDispatcher)
+
+        coEvery { api.listarTraslados() } returns listOf(
+            // Nuevo, registrado desde otro telefono
+            TrasladoRemotoDto(id = "remoto-1", tecnicoId = 3L, vehiculoPatente = "KJTR45", destinoId = 1L, timestampInicio = 1000L,
+                odometroInicial = 100.0, estado = "FINALIZADO", peajes = listOf(PeajeRemotoDto(monto = 1500))),
+            // Existe en el telefono con una resolucion aun no enviada
+            TrasladoRemotoDto(id = "local-pendiente", tecnicoId = 3L, vehiculoPatente = "KJTR45", destinoId = 1L, timestampInicio = 2000L,
+                odometroInicial = 200.0, estado = "FINALIZADO")
+        )
+        coEvery { trasladoDao.obtenerPorId("remoto-1") } returns null
+        coEvery { trasladoDao.obtenerPorId("local-pendiente") } returns TrasladoEntity(
+            "local-pendiente", 3L, "KJTR45", 1L, "IDA", 2000L, odometroInicial = 200.0,
+            estado = "VALIDADO", estadoSincronizacion = "PENDIENTE_OFFLINE"
+        )
+
+        val guardados = repo.sincronizarDesdeRemoto()
+
+        assertEquals(1, guardados)
+        coVerify { trasladoDao.insertar(match { it.id == "remoto-1" && it.estadoSincronizacion == "SINCRONIZADO" }) }
+        coVerify { peajeDao.insertarTodos(match { it.size == 1 && it.first().monto == 1500 }) }
+        coVerify(exactly = 0) { trasladoDao.actualizar(match { it.id == "local-pendiente" }) }
     }
 
     @Test

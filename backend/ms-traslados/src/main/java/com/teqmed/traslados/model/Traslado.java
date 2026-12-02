@@ -56,6 +56,23 @@ public class Traslado {
 
     public Traslado() {}
 
+    /** Estados validos de un traslado. */
+    public static final List<String> ESTADOS_VALIDOS = List.of("EN_CURSO", "FINALIZADO", "VALIDADO", "OBSERVADO", "RECHAZADO");
+
+    /**
+     * Orden del flujo: EN_CURSO (0) -> FINALIZADO (1) -> resuelto por jefatura (2).
+     * Sirve para que un envio atrasado no devuelva un traslado a un estado anterior.
+     */
+    public static int nivelEstado(String estado) {
+        if (estado == null) return -1;
+        return switch (estado) {
+            case "EN_CURSO" -> 0;
+            case "FINALIZADO" -> 1;
+            case "VALIDADO", "OBSERVADO", "RECHAZADO" -> 2;
+            default -> -1;
+        };
+    }
+
     public void reemplazarPeajes(List<Peaje> nuevos) {
         this.peajes.clear();
         if (nuevos != null) {

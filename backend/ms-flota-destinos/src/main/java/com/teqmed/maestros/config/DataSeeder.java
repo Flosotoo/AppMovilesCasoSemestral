@@ -35,11 +35,21 @@ public class DataSeeder {
                 destRepo.save(new Destino("Complejo Asistencial Dr. Víctor Ríos Ruiz", "Servicio de Salud Biobío", "HOSPITAL", "Los Ángeles", 125.0, 0, true));
                 destRepo.save(new Destino("Hospital Dr. Hernán Henríquez Aravena", "Servicio de Salud Araucanía Sur", "HOSPITAL", "Temuco", 260.0, 0, true));
             }
-            if (paramRepo.count() == 0) {
-                paramRepo.save(new ParametroSistema("PRECIO_COMBUSTIBLE_LITRO_CNE", 1240.0, "Comisión Nacional de Energía (CNE / Energía Abierta)"));
-                paramRepo.save(new ParametroSistema("UMBRAL_DESVIACION_PORCENTAJE", 10.0, "Norma de Auditoría Operacional TEQMED SpA"));
-                paramRepo.save(new ParametroSistema("UMBRAL_DESVIACION_KM_ABSOLUTO", 5.0, "Norma de Auditoría Operacional TEQMED SpA"));
-            }
+            // Cada parametro se siembra solo si falta, asi una base existente recibe los precios nuevos.
+            // Precios en pesos chilenos por litro (CLP/L), referencia CNE. PRECIO_COMBUSTIBLE_LITRO_CNE
+            // es el de gasolina 93 (se mantuvo la clave original para no romper datos existentes).
+            sembrarSiFalta(paramRepo, "PRECIO_COMBUSTIBLE_LITRO_CNE", 1240.0, "Comisión Nacional de Energía (CNE / Energía Abierta)");
+            sembrarSiFalta(paramRepo, "PRECIO_LITRO_GASOLINA_95", 1290.0, "Comisión Nacional de Energía (CNE / Energía Abierta)");
+            sembrarSiFalta(paramRepo, "PRECIO_LITRO_GASOLINA_97", 1340.0, "Comisión Nacional de Energía (CNE / Energía Abierta)");
+            sembrarSiFalta(paramRepo, "PRECIO_LITRO_DIESEL", 1010.0, "Comisión Nacional de Energía (CNE / Energía Abierta)");
+            sembrarSiFalta(paramRepo, "UMBRAL_DESVIACION_PORCENTAJE", 10.0, "Norma de Auditoría Operacional TEQMED SpA");
+            sembrarSiFalta(paramRepo, "UMBRAL_DESVIACION_KM_ABSOLUTO", 5.0, "Norma de Auditoría Operacional TEQMED SpA");
         };
+    }
+
+    private static void sembrarSiFalta(ParametroSistemaRepository repo, String tipo, double valor, String fuente) {
+        if (repo.findByTipo(tipo).isEmpty()) {
+            repo.save(new ParametroSistema(tipo, valor, fuente));
+        }
     }
 }

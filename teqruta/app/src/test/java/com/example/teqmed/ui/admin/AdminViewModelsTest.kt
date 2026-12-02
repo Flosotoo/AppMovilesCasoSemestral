@@ -169,6 +169,9 @@ class AdminViewModelsTest {
         val maestroRepo = mockk<MaestroRepository>(relaxed = true)
 
         coEvery { pDao.obtenerPorTipo("PRECIO_COMBUSTIBLE_LITRO_CNE") } returns ParametroSistemaEntity(1L, "PRECIO_COMBUSTIBLE_LITRO_CNE", 1240.0, "CNE")
+        coEvery { pDao.obtenerPorTipo("PRECIO_LITRO_GASOLINA_95") } returns ParametroSistemaEntity(4L, "PRECIO_LITRO_GASOLINA_95", 1290.0, "CNE")
+        coEvery { pDao.obtenerPorTipo("PRECIO_LITRO_GASOLINA_97") } returns ParametroSistemaEntity(5L, "PRECIO_LITRO_GASOLINA_97", 1340.0, "CNE")
+        coEvery { pDao.obtenerPorTipo("PRECIO_LITRO_DIESEL") } returns ParametroSistemaEntity(6L, "PRECIO_LITRO_DIESEL", 1010.0, "CNE")
         coEvery { pDao.obtenerPorTipo("UMBRAL_DESVIACION_PORCENTAJE") } returns ParametroSistemaEntity(2L, "UMBRAL_DESVIACION_PORCENTAJE", 10.0, "TEQMED")
         coEvery { pDao.obtenerPorTipo("UMBRAL_DESVIACION_KM_ABSOLUTO") } returns ParametroSistemaEntity(3L, "UMBRAL_DESVIACION_KM_ABSOLUTO", 5.0, "TEQMED")
 
@@ -187,7 +190,7 @@ class AdminViewModelsTest {
         vm.onUmbralPctChange("12.0")
         vm.onUmbralKmChange("6.0")
         vm.guardarParametros()
-        coVerify(exactly = 3) { maestroRepo.actualizarParametro(any(), any(), any()) }
+        coVerify(exactly = 6) { maestroRepo.actualizarParametro(any(), any(), any()) } // 4 precios + 2 umbrales
         assertNotNull(vm.uiState.value.mensajeExito)
 
         // Sincronizar CNE exito y fallo

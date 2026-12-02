@@ -26,6 +26,8 @@ class FakeTrasladoDaoParaSync : TrasladoDao {
     override fun obtenerPorTecnico(tecnicoId: Long): Flow<List<TrasladoEntity>> = flowOf(traslados.values.filter { it.tecnicoId == tecnicoId })
     override fun obtenerJornadaHoy(tecnicoId: Long, timestampInicioDia: Long): Flow<List<TrasladoEntity>> = flowOf(traslados.values.filter { it.tecnicoId == tecnicoId && it.timestampInicio >= timestampInicioDia })
     override suspend fun obtenerTrasladoEnCurso(tecnicoId: Long): TrasladoEntity? = traslados.values.find { it.tecnicoId == tecnicoId && it.estado == "EN_CURSO" }
+    override suspend fun obtenerUltimoOdometro(patente: String): Double? =
+        traslados.values.filter { it.vehiculoPatente == patente }.maxOfOrNull { it.odometroFinal ?: it.odometroInicial }
     override suspend fun obtenerPorId(id: String): TrasladoEntity? = traslados[id]
     override fun obtenerPorIdFlow(id: String): Flow<TrasladoEntity?> = flowOf(traslados[id])
 

@@ -7,7 +7,8 @@ import com.example.teqmed.domain.model.ResultadoValorizacion
 /**
  * Motor de valorizacion unificado (EP03, RN02).
  * Formula unica de combustible para todos los vehiculos:
- *     C = (D / R) * P_litro_CNE + peajes
+ *     C = (D / R) * P_litro + peajes
+ * P_litro es el precio en CLP/L del combustible del vehiculo (gasolina 93, 95, 97 o diesel).
  */
 object CalculadoraCosto {
 
@@ -48,7 +49,9 @@ object CalculadoraCosto {
                 montoPeaje = s.montoPeaje,
                 costoTotal = total,
                 precioLitroAplicado = s.precioLitroVigente,   // congelado CNE - RF-17
-                tarifaKmAplicada = 0.0,
+                // Costo de combustible por km recorrido (CLP/km) = precio por litro / rendimiento.
+                // Queda congelado junto al precio para auditar el calculo despues.
+                tarifaKmAplicada = s.precioLitroVigente / s.rendimientoKmL,
                 reglaAplicada = regla.descripcion,
                 desviacion = desviacion
             )

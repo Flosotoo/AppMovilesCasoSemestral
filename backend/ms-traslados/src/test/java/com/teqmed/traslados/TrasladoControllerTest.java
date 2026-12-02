@@ -126,5 +126,59 @@ class TrasladoControllerTest {
 
         mockMvc.perform(get("/api/traslados/" + uuid))
                 .andExpect(status().isOk());
+
+        // Un reintento atrasado del tecnico (FINALIZADO) no devuelve atras un traslado ya VALIDADO
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cierreUpsertJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado", is("VALIDADO")))
+                .andExpect(jsonPath("$.decisionResolucion", is("VALIDADO")));
+
+        // Un traslado ya VALIDADO no se puede volver a resolver
+        mockMvc.perform(patch("/api/traslados/" + uuid + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resolucionJson))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @Order(2)
+    void resolucionValidaEstadoYDecision() throws Exception {
+        String uuid = "99999999-2222-3333-4444-555555555555";
+        String enCursoJson = """
+                {
+                  "id": "99999999-2222-3333-4444-555555555555",
+                  "tecnicoId": 3,
+                  "vehiculoPatente": "KJTR45",
+                  "destinoId": 1,
+                  "timestampInicio": 1700000000000,
+                  "odometroInicial": 500.0,
+                  "estado": "EN_CURSO",
+                  "peajes": []
+                }
+                """;
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(enCursoJson))
+                .andExpect(status().isOk());
+
+        // No se puede resolver un traslado en curso
+        mockMvc.perform(patch("/api/traslados/" + uuid + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jefeResolucionId\":2,\"decisionResolucion\":\"VALIDADO\",\"comentarioResolucion\":\"\"}"))
+                .andExpect(status().isConflict());
+
+        // Decision invalida
+        mockMvc.perform(patch("/api/traslados/" + uuid + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jefeResolucionId\":2,\"decisionResolucion\":\"HOLA\",\"comentarioResolucion\":\"\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Estado invalido al guardar
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(enCursoJson.replace("EN_CURSO", "INVENTADO")))
+                .andExpect(status().isBadRequest());
     }
 }

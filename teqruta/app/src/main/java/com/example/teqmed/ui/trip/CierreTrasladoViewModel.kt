@@ -31,7 +31,9 @@ class CierreTrasladoViewModel(
     private val parametroDao: ParametroSistemaDao? = null,
     private val trasladoDao: TrasladoDao? = null,
     private val peajeDao: PeajeDao? = null,
-    private val trasladoRepo: TrasladoRepository? = null
+    private val trasladoRepo: TrasladoRepository? = null,
+    /** Combustible del vehiculo (GASOLINA_93, GASOLINA_95, GASOLINA_97 o DIESEL): define el precio por litro. */
+    private val tipoCombustible: String? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -108,11 +110,12 @@ class CierreTrasladoViewModel(
                 val distanciaDeclarada = odoFin - odometroInicial
                 val montoTotalPeajes = validado.totalPeajes
 
-                // 1. Resuelve precio combustible vía 2 niveles (Online CNE -> Fallback Room)
-                // Aplica de forma unificada a todos los vehículos (Empresa y Particular - RN02)
-                val tarifa = tarifaRepo?.obtenerPrecioLitroVigente()
+                // 1. Resuelve el precio (CLP/L) del combustible de ESTE vehiculo vía 2 niveles
+                // (servidor -> Room). La formula es la misma para Empresa y Particular (RN02).
+                val parametroPrecio = TipoParametro.precioPara(tipoCombustible).name
+                val tarifa = tarifaRepo?.obtenerPrecioLitroVigente(parametroPrecio)
                 val precioLitro = tarifa?.precioLitro
-                    ?: parametroDao?.obtenerPorTipo(TipoParametro.PRECIO_COMBUSTIBLE_LITRO_CNE.name)?.valor
+                    ?: parametroDao?.obtenerPorTipo(parametroPrecio)?.valor
 
                 if (precioLitro == null || precioLitro <= 0.0) {
                     _uiState.update { it.copy(guardando = false, errorGeneral = "Tarifa de combustible no disponible en el sistema") }
@@ -154,7 +157,7 @@ class CierreTrasladoViewModel(
                             montoPeajes = montoTotalPeajes,
                             costoTotal = resultadoCalculo.costoTotal,
                             precioLitroAplicado = precioLitro,
-                            tarifaKmAplicada = null,
+                            tarifaKmAplicada = resultadoCalculo.tarifaKmAplicada,
                             porcentajeDesviacion = resultadoCalculo.desviacion.porcentajeConSigno,
                             desviacionDetectada = resultadoCalculo.desviacion.superaUmbral,
                             estado = "FINALIZADO",
