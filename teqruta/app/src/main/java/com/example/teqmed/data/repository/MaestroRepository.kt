@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
+import java.io.IOException
 
 /**
  * Repositorio Offline-First para flota, destinos y tarifas conectado a ms-flota-destinos (:8082).
@@ -41,7 +42,11 @@ class MaestroRepository(
     suspend fun crearDestino(destino: DestinoEntity): Long = withContext(ioDispatcher) {
         val ahora = System.currentTimeMillis()
         val conHora = destino.copy(actualizadoEn = ahora)
-        val remoto = runCatching { api.crearDestino(conHora.toDto().copy(id = null, actualizadoEn = SIN_HORA)) }.getOrNull()
+        val remoto = try {
+            api.crearDestino(conHora.toDto().copy(id = null, actualizadoEn = SIN_HORA))
+        } catch (_: IOException) {
+            null
+        }
         if (remoto?.id != null) {
             destinoDao.insertar(conHora.copy(id = remoto.id, pendienteSync = false))
         } else {
@@ -68,13 +73,25 @@ class MaestroRepository(
             val remoto = api.crearDestino(dto.copy(id = null))
             val idServidor = remoto.id ?: return false
             if (destinoDao.obtenerPorId(idServidor) != null) {
+                destinoDao.reasignarTrasladosADestino(d.id, idServidor)
                 destinoDao.eliminarPorId(d.id) // ya llego por la descarga: se quita la copia temporal
             } else {
-                destinoDao.cambiarIdTemporal(d.id, idServidor)
+                try {
+                    destinoDao.cambiarIdTemporal(d.id, idServidor)
+                } catch (_: Exception) {
+                    // Si hay traslados referenciando el id temporal (FK sin CASCADE), insertamos y reasignamos
+                    destinoDao.insertar(d.copy(id = idServidor, pendienteSync = false))
+                    destinoDao.reasignarTrasladosADestino(d.id, idServidor)
+                    destinoDao.eliminarPorId(d.id)
+                }
             }
         } else {
-            api.editarDestino(d.id, dto)
-            destinoDao.marcarSincronizado(d.id, d.actualizadoEn)
+            val remoto = api.editarDestino(d.id, dto)
+            if (horaTelefono && remoto.actualizadoEn > d.actualizadoEn && remoto.nombreInstitucion.isNotBlank()) {
+                destinoDao.actualizar(remoto.toEntity().copy(id = d.id, pendienteSync = false))
+            } else {
+                destinoDao.marcarSincronizado(d.id, d.actualizadoEn)
+            }
         }
         true
     }.getOrDefault(false)
@@ -100,12 +117,16 @@ class MaestroRepository(
     /** La patente es la llave: se intenta editar y, si el servidor aun no lo tiene (404), se crea. */
     private suspend fun enviarVehiculo(v: VehiculoEntity, horaTelefono: Boolean): Boolean = runCatching {
         val dto = v.toDto().copy(actualizadoEn = if (horaTelefono) v.actualizadoEn else SIN_HORA)
-        try {
+        val remoto = try {
             api.editarVehiculo(v.patente, dto)
         } catch (e: HttpException) {
             if (e.code() == 404) api.crearVehiculo(dto) else throw e
         }
-        vehiculoDao.marcarSincronizado(v.patente, v.actualizadoEn)
+        if (horaTelefono && remoto.actualizadoEn > v.actualizadoEn && remoto.marca.isNotBlank()) {
+            vehiculoDao.actualizar(remoto.toEntity().copy(patente = v.patente, pendienteSync = false))
+        } else {
+            vehiculoDao.marcarSincronizado(v.patente, v.actualizadoEn)
+        }
         true
     }.getOrDefault(false)
 
@@ -121,8 +142,19 @@ class MaestroRepository(
 
     private suspend fun enviarParametro(p: ParametroSistemaEntity, horaTelefono: Boolean): Boolean = runCatching {
         val hora = if (horaTelefono) p.fechaActualizacion else SIN_HORA
-        api.actualizarParametro(p.tipo, ParametroRequestDto(p.valor, p.fuenteReferencia, hora))
-        parametroDao.marcarSincronizado(p.tipo, p.fechaActualizacion)
+        val remoto = api.actualizarParametro(p.tipo, ParametroRequestDto(p.valor, p.fuenteReferencia, hora))
+        if (horaTelefono && remoto.fechaActualizacion > p.fechaActualizacion && remoto.valor > 0.0) {
+            parametroDao.actualizar(
+                p.copy(
+                    valor = remoto.valor,
+                    fuenteReferencia = remoto.fuenteReferencia,
+                    fechaActualizacion = remoto.fechaActualizacion,
+                    pendienteSync = false
+                )
+            )
+        } else {
+            parametroDao.marcarSincronizado(p.tipo, p.fechaActualizacion)
+        }
         true
     }.getOrDefault(false)
 

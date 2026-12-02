@@ -180,5 +180,23 @@ class TrasladoControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(enCursoJson.replace("EN_CURSO", "INVENTADO")))
                 .andExpect(status().isBadRequest());
+
+        // Traslado FINALIZADO pasa a OBSERVADO en ts=2000; una resolucion atrasada (ts=1000) recibe 409 Conflict
+        String uuidObs = "88888888-2222-3333-4444-555555555555";
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(enCursoJson.replace(uuid, uuidObs).replace("EN_CURSO", "FINALIZADO")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/traslados/" + uuidObs + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jefeResolucionId\":2,\"decisionResolucion\":\"OBSERVADO\",\"comentarioResolucion\":\"Revisar peaje\",\"timestampResolucion\":2000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado", is("OBSERVADO")));
+
+        mockMvc.perform(patch("/api/traslados/" + uuidObs + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jefeResolucionId\":3,\"decisionResolucion\":\"VALIDADO\",\"comentarioResolucion\":\"Ok tarde\",\"timestampResolucion\":1000}"))
+                .andExpect(status().isConflict());
     }
 }

@@ -28,7 +28,12 @@ internal suspend fun enviarTrasladoAlServidor(
 ): Boolean {
     val jefeId = traslado.jefeResolucionId
     if (traslado.estado !in ESTADOS_RESUELTOS || jefeId == null) {
-        return runCatching { api.guardarTraslado(traslado.toRemoteDto(peajes)) }.isSuccess
+        return runCatching {
+            val remoto = api.guardarTraslado(traslado.toRemoteDto(peajes))
+            if (remoto.estado in ESTADOS_RESUELTOS) {
+                trasladoDao.actualizar(remoto.toEntity())
+            }
+        }.isSuccess
     }
     return try {
         api.resolverTraslado(
