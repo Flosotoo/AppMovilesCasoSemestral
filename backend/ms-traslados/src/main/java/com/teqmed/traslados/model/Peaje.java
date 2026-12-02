@@ -19,6 +19,11 @@ public class Peaje {
     @Column(name = "timestamp_foto")
     private long timestampFoto = System.currentTimeMillis();
 
+    /** Foto del ticket comprimida en JPEG y codificada en Base64, para verla desde otros telefonos. */
+    @Lob
+    @Column(name = "foto_base64", columnDefinition = "CLOB")
+    private String fotoBase64;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "traslado_id", nullable = false)
     @JsonIgnore
@@ -38,6 +43,8 @@ public class Peaje {
     public void setMonto(int m) { this.monto = m; }
     public String getFotoUri() { return fotoUri; }
     public void setFotoUri(String u) { this.fotoUri = u; }
+    public String getFotoBase64() { return fotoBase64; }
+    public void setFotoBase64(String f) { this.fotoBase64 = f; }
     public long getTimestampFoto() { return timestampFoto; }
     public void setTimestampFoto(long t) { this.timestampFoto = t; }
     public Traslado getTraslado() { return traslado; }

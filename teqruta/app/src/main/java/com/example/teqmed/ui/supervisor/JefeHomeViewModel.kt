@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.teqmed.data.local.DestinoDao
 import com.example.teqmed.data.local.DestinoEntity
+import com.example.teqmed.data.local.PeajeDao
+import com.example.teqmed.data.local.PeajeEntity
 import com.example.teqmed.data.local.TrasladoDao
 import com.example.teqmed.data.local.TrasladoEntity
 import com.example.teqmed.data.local.UsuarioDao
 import com.example.teqmed.data.repository.TrasladoRepository
+import com.example.teqmed.data.sync.ResultadoEnvio
 import com.example.teqmed.domain.model.DecisionValidacion
 import com.example.teqmed.domain.model.EstadoTraslado
 import com.example.teqmed.domain.validator.ValidadorResolucion
@@ -27,7 +30,11 @@ data class JefeHomeUiState(
     val comentario: String = "",
     val comentarioError: String? = null,
     val guardando: Boolean = false,
-    val errorGeneral: String? = null
+    val errorGeneral: String? = null,
+    /** Aviso tras resolver: quedo pendiente sin conexion, u otro jefe ya lo habia resuelto. */
+    val aviso: String? = null,
+    /** Comprobantes de peaje (con foto) del traslado que se esta resolviendo. */
+    val peajesDelTraslado: List<PeajeEntity> = emptyList()
 ) {
     /**
      * Bandeja activa según HU26:
@@ -47,7 +54,8 @@ class JefeHomeViewModel(
     private val destinoDao: DestinoDao,
     private val usuarioDao: UsuarioDao,
     private val jefeId: Long,
-    private val trasladoRepo: TrasladoRepository? = null
+    private val trasladoRepo: TrasladoRepository? = null,
+    private val peajeDao: PeajeDao? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(JefeHomeUiState())
@@ -86,9 +94,19 @@ class JefeHomeViewModel(
                 decisionSeleccionada = DecisionValidacion.VALIDADO,
                 comentario = "",
                 comentarioError = null,
-                errorGeneral = null
+                errorGeneral = null,
+                peajesDelTraslado = emptyList()
             )
         }
+        // Carga los comprobantes para que el jefe vea las fotos antes de resolver
+        viewModelScope.launch {
+            val peajes = runCatching { peajeDao?.obtenerPorTraslado(traslado.id) }.getOrNull().orEmpty()
+            _uiState.update { it.copy(peajesDelTraslado = peajes) }
+        }
+    }
+
+    fun cerrarAviso() {
+        _uiState.update { it.copy(aviso = null, errorGeneral = null) }
     }
 
     fun cerrarDialogoResolucion() {
@@ -130,13 +148,20 @@ class JefeHomeViewModel(
                     comentarioResolucion = comentario.trim(),
                     timestampResolucion = now
                 )
-                if (trasladoRepo != null) {
-                    trasladoRepo.resolverTraslado(actualizado)
+                val aviso = if (trasladoRepo != null) {
+                    when (trasladoRepo.resolverTraslado(actualizado)) {
+                        ResultadoEnvio.ENVIADO -> null
+                        ResultadoEnvio.PENDIENTE ->
+                            "Sin conexión con el servidor: la resolución quedó guardada en el teléfono y se enviará al volver la red."
+                        ResultadoEnvio.CONFLICTO ->
+                            "Otro jefe ya había resuelto este traslado. Se muestra la decisión registrada en el servidor."
+                    }
                 } else {
                     // Sin repositorio queda pendiente para que el sincronizador la suba
                     trasladoDao.actualizar(actualizado.copy(estadoSincronizacion = "PENDIENTE_OFFLINE"))
+                    null
                 }
-                _uiState.update { it.copy(guardando = false, trasladoParaResolver = null) }
+                _uiState.update { it.copy(guardando = false, trasladoParaResolver = null, aviso = aviso) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(guardando = false, errorGeneral = "Error al resolver traslado: ${e.message}") }
             }

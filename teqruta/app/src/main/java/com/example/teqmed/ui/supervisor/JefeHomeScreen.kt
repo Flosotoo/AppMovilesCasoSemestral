@@ -1,6 +1,13 @@
 package com.example.teqmed.ui.supervisor
 
 import androidx.compose.foundation.BorderStroke
+import com.example.teqmed.util.CameraHelper
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.remember
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -71,6 +78,22 @@ fun JefeHomeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            // Aviso tras resolver (sin conexion o conflicto con otro jefe)
+            (state.aviso ?: state.errorGeneral)?.let { mensaje ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = mensaje, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = viewModel::cerrarAviso) { Text("Entendido") }
+                    }
+                }
             }
 
             // Selector de Bandeja (HU26: Pendientes vs Resueltos)
@@ -227,7 +250,7 @@ fun JefeHomeScreen(
                                             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                             label = {
                                                 Text(
-                                                    if (deltaKm > 0) "Exceso (>10% o >5 km)" else "Defecto (<-10% o <-5 km)",
+                                                    if (deltaKm > 0) "Desviación por exceso" else "Desviación por defecto",
                                                     color = MaterialTheme.colorScheme.error
                                                 )
                                             }
@@ -292,6 +315,38 @@ fun JefeHomeScreen(
             title = { Text("Resolución del Traslado", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Comprobantes de peaje con su foto (llega comprimida desde el telefono del tecnico)
+                    if (state.peajesDelTraslado.isNotEmpty()) {
+                        Text(
+                            text = "Comprobantes de peaje:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            state.peajesDelTraslado.forEach { peaje ->
+                                val foto = remember(peaje.id, peaje.fotoBase64) {
+                                    peaje.fotoBase64?.let { CameraHelper.bitmapDesdeBase64(it) }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    if (foto != null) {
+                                        Image(
+                                            bitmap = foto,
+                                            contentDescription = "Foto del ticket de peaje",
+                                            modifier = Modifier.size(110.dp),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Text("Sin foto", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Text("$%,d".format(peaje.monto), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+
                     Text(
                         text = "Seleccione la decisión técnica para este registro de traslado:",
                         style = MaterialTheme.typography.bodyMedium

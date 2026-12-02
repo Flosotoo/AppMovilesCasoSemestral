@@ -18,6 +18,10 @@ interface TrasladosApiService {
         @Query("estado") estado: String? = null
     ): List<TrasladoRemotoDto>
 
+    /** Correccion del tecnico sobre un traslado OBSERVADO (vuelve a FINALIZADO). */
+    @PUT("api/traslados/{id}/correccion")
+    suspend fun corregirTraslado(@Path("id") id: String, @Body traslado: TrasladoRemotoDto): TrasladoRemotoDto
+
     @GET("api/traslados/{id}")
     suspend fun obtenerTraslado(@Path("id") id: String): TrasladoRemotoDto
 

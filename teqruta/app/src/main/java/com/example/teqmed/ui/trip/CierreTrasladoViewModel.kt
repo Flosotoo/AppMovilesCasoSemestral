@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class CierreTrasladoViewModel(
     private val trasladoId: String,
@@ -33,7 +35,9 @@ class CierreTrasladoViewModel(
     private val peajeDao: PeajeDao? = null,
     private val trasladoRepo: TrasladoRepository? = null,
     /** Combustible del vehiculo (GASOLINA_93, GASOLINA_95, GASOLINA_97 o DIESEL): define el precio por litro. */
-    private val tipoCombustible: String? = null
+    private val tipoCombustible: String? = null,
+    /** Comprime la foto (uri) a Base64 para enviarla al servidor (CameraHelper.comprimirABase64). */
+    private val comprimirFoto: ((String) -> String?)? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -54,8 +58,30 @@ class CierreTrasladoViewModel(
                 val conUmbrales = actual.copy(umbralPct = pct, umbralKm = km)
                 if (actual.odometroFinal.isNotBlank()) conUmbrales.validar() else conUmbrales
             }
+            cargarCorreccionSiCorresponde()
         }
     }
+
+    /**
+     * Si el jefe OBSERVO este traslado, se reabre con el odometro y los peajes que ya tenia,
+     * para que el tecnico corrija lo necesario y lo reenvie.
+     */
+    private suspend fun cargarCorreccionSiCorresponde() {
+        val actual = runCatching { trasladoDao?.obtenerPorId(trasladoId) }.getOrNull() ?: return
+        if (actual.estado != "OBSERVADO") return
+        val peajesGuardados = runCatching { peajeDao?.obtenerPorTraslado(trasladoId) }.getOrNull().orEmpty()
+        _uiState.update { estado ->
+            estado.copy(
+                esCorreccion = true,
+                comentarioObservacion = actual.comentarioResolucion,
+                odometroFinal = actual.odometroFinal?.let { formatearOdometro(it) } ?: estado.odometroFinal,
+                peajes = peajesGuardados.map { ItemPeaje(monto = it.monto.toString(), fotoUri = it.fotoUri.ifBlank { null }) }
+            ).validar()
+        }
+    }
+
+    private fun formatearOdometro(valor: Double): String =
+        if (valor % 1.0 == 0.0) valor.toLong().toString() else valor.toString()
 
     /** Umbrales de Tarifas; si faltan (o no son validos) se usan los valores por defecto. */
     private suspend fun leerUmbrales(): Pair<Double, Double> {
@@ -177,6 +203,8 @@ class CierreTrasladoViewModel(
                             tarifaKmAplicada = resultadoCalculo.tarifaKmAplicada,
                             porcentajeDesviacion = resultadoCalculo.desviacion.porcentajeConSigno,
                             desviacionDetectada = resultadoCalculo.desviacion.superaUmbral,
+                            // Si era OBSERVADO vuelve a FINALIZADO (conserva la observacion como
+                            // historial, y asi el envio usa el endpoint de correccion)
                             estado = "FINALIZADO",
                             estadoSincronizacion = "PENDIENTE_OFFLINE"
                         )
@@ -185,12 +213,22 @@ class CierreTrasladoViewModel(
                 }
 
                 // 5. Persistir cada peaje individual en la tabla relacional peajes (1:N)
-                val entidadesPeaje = validado.peajes.map { item ->
-                    PeajeEntity(
-                        trasladoId = trasladoId,
-                        monto = item.montoNumerico,
-                        fotoUri = item.fotoUri ?: ""
-                    )
+                // La foto se comprime para que viaje al servidor y el jefe la vea en su telefono
+                val compresor = comprimirFoto
+                val entidadesPeaje = if (compresor == null) {
+                    validado.peajes.map { item ->
+                        PeajeEntity(trasladoId = trasladoId, monto = item.montoNumerico, fotoUri = item.fotoUri ?: "")
+                    }
+                } else withContext(Dispatchers.IO) {
+                    validado.peajes.map { item ->
+                        val uri = item.fotoUri ?: ""
+                        PeajeEntity(
+                            trasladoId = trasladoId,
+                            monto = item.montoNumerico,
+                            fotoUri = uri,
+                            fotoBase64 = if (uri.isNotBlank()) compresor(uri) else null
+                        )
+                    }
                 }
                 peajeDao?.let { pDao ->
                     pDao.eliminarPorTraslado(trasladoId)

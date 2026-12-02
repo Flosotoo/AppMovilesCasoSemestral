@@ -24,7 +24,9 @@ class SincronizadorTraslados(
     private val peajeDao: PeajeDao? = null,
     private val trasladosApi: TrasladosApiService? = null,
     /** Envia los cambios de maestros pendientes (UsuarioRepository y MaestroRepository). */
-    private val enviarMaestrosPendientes: (suspend () -> Unit)? = null
+    private val enviarMaestrosPendientes: (suspend () -> Unit)? = null,
+    /** Baja los traslados del servidor (TrasladoRepository.sincronizarDesdeRemoto). */
+    private val descargarCambios: (suspend () -> Unit)? = null
 ) {
 
     init {
@@ -56,7 +58,7 @@ class SincronizadorTraslados(
         for (item in pendientes) {
             val enviado = if (trasladosApi != null) {
                 val peajes = runCatching { peajeDao?.obtenerPorTraslado(item.id) }.getOrNull() ?: emptyList()
-                enviarTrasladoAlServidor(trasladosApi, trasladoDao, item, peajes)
+                enviarTrasladoAlServidor(trasladosApi, trasladoDao, item, peajes).terminado
             } else {
                 true
             }
@@ -67,6 +69,9 @@ class SincronizadorTraslados(
                 }
             }
         }
+        // Despues de subir lo pendiente, baja lo nuevo del servidor (por ejemplo, la
+        // resolucion del jefe sobre los traslados del tecnico)
+        runCatching { descargarCambios?.invoke() }
         total
     }
 }

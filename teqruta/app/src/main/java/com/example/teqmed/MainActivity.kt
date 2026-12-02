@@ -97,7 +97,9 @@ class MainActivity : ComponentActivity() {
             enviarMaestrosPendientes = {
                 usuarioRepo.enviarPendientes()
                 maestroRepo.enviarPendientes()
-            }
+            },
+            // Luego baja lo nuevo, por ejemplo la resolucion del jefe en el telefono del tecnico
+            descargarCambios = { trasladoRepo.sincronizarDesdeRemoto() }
         )
 
         setContent {
@@ -294,6 +296,10 @@ fun TeqRutaApp(
             ) {
                 when (sesion.rol) {
                     CodigoRol.TECNICO -> {
+                        // Al entrar baja sus traslados del servidor: asi ve las resoluciones del jefe
+                        LaunchedEffect(sesion.id) {
+                            runCatching { trasladoRepo.sincronizarDesdeRemoto() }
+                        }
                         val destinosFlow = remember { db.destinoDao().obtenerTodos() }
                         val destinosList by destinosFlow.collectAsState(initial = emptyList())
                         val destinosMap = remember(destinosList) { destinosList.associateBy { it.id } }
@@ -368,6 +374,7 @@ fun TeqRutaApp(
                                                 SentidoTraslado.IDA
                                             }
 
+                                            val contextoApp = androidx.compose.ui.platform.LocalContext.current.applicationContext
                                             val cierreViewModel = remember(traslado.id) {
                                                 CierreTrasladoViewModel(
                                                     trasladoId = traslado.id,
@@ -381,7 +388,9 @@ fun TeqRutaApp(
                                                     trasladoDao = db.trasladoDao(),
                                                     peajeDao = db.peajeDao(),
                                                     trasladoRepo = trasladoRepo,
-                                                    tipoCombustible = vehiculo.tipoCombustible
+                                                    tipoCombustible = vehiculo.tipoCombustible,
+                                                    // La foto del peaje viaja comprimida para que el jefe la vea
+                                                    comprimirFoto = { uri -> com.example.teqmed.util.CameraHelper.comprimirABase64(contextoApp, uri) }
                                                 )
                                             }
 
@@ -412,7 +421,8 @@ fun TeqRutaApp(
                                 destinoDao = db.destinoDao(),
                                 usuarioDao = db.usuarioDao(),
                                 jefeId = sesion.id,
-                                trasladoRepo = trasladoRepo
+                                trasladoRepo = trasladoRepo,
+                                peajeDao = db.peajeDao()
                             )
                         }
                         JefeHomeScreen(

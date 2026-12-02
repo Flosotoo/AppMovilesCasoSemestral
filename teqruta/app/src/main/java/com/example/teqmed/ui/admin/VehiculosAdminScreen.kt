@@ -123,6 +123,13 @@ fun VehiculosAdminScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
+                                if (vehiculo.pendienteSync) {
+                                    Text(
+                                        text = "Pendiente de envío (sin conexión)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
                             }
                         }
 

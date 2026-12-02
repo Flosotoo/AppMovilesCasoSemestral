@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
         TrasladoEntity::class,
         PeajeEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Conversores::class)
@@ -59,6 +59,13 @@ abstract class TeqRutaDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 4: foto del peaje comprimida, para verla desde otros telefonos. */
+        val MIGRACION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE peajes ADD COLUMN foto_base64 TEXT")
+            }
+        }
+
         /** Version 3: motivo de rechazo de una cuenta creada sin conexion (RUT o correo repetido). */
         val MIGRACION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -73,7 +80,7 @@ abstract class TeqRutaDatabase : RoomDatabase() {
                     TeqRutaDatabase::class.java,
                     "teqruta_local.db"
                 )
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

@@ -164,7 +164,8 @@ data class PeajeRemotoDto(
     @SerializedName("id") val id: Long? = null,
     @SerializedName("monto") val monto: Int,
     @SerializedName("fotoUri") val fotoUri: String = "",
-    @SerializedName("timestampFoto") val timestampFoto: Long = System.currentTimeMillis()
+    @SerializedName("timestampFoto") val timestampFoto: Long = System.currentTimeMillis(),
+    @SerializedName("fotoBase64") val fotoBase64: String? = null
 )
 
 data class TrasladoRemotoDto(
@@ -269,5 +270,5 @@ fun TrasladoEntity.toRemoteDto(peajes: List<PeajeEntity> = emptyList()): Traslad
     decisionResolucion = decisionResolucion,
     comentarioResolucion = comentarioResolucion,
     timestampResolucion = timestampResolucion,
-    peajes = peajes.map { PeajeRemotoDto(monto = it.monto, fotoUri = it.fotoUri, timestampFoto = it.timestampFoto) }
+    peajes = peajes.map { PeajeRemotoDto(monto = it.monto, fotoUri = it.fotoUri, timestampFoto = it.timestampFoto, fotoBase64 = it.fotoBase64) }
 )

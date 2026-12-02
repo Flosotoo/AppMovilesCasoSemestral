@@ -33,6 +33,10 @@ data class CierreTrasladoUiState(
     val longitudGpsFin: Double? = null,
     val capturandoGps: Boolean = false,
 
+    // Correccion de un traslado OBSERVADO por el jefe (se reabre con sus datos)
+    val esCorreccion: Boolean = false,
+    val comentarioObservacion: String? = null,
+
     // Control de UI
     val guardando: Boolean = false,
     val errorGeneral: String? = null,

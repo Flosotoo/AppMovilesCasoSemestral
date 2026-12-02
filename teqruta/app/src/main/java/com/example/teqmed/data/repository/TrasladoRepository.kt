@@ -6,6 +6,7 @@ import com.example.teqmed.data.local.TrasladoDao
 import com.example.teqmed.data.local.TrasladoEntity
 import com.example.teqmed.data.remote.TrasladosApiService
 import com.example.teqmed.data.remote.dto.toEntity
+import com.example.teqmed.data.sync.ResultadoEnvio
 import com.example.teqmed.data.sync.enviarTrasladoAlServidor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,7 @@ class TrasladoRepository(
 ) {
     suspend fun sincronizarTraslado(traslado: TrasladoEntity, peajes: List<PeajeEntity>? = null): Boolean = withContext(ioDispatcher) {
         val listaPeajes = peajes ?: peajeDao.obtenerPorTraslado(traslado.id)
-        val ok = enviarTrasladoAlServidor(api, trasladoDao, traslado, listaPeajes)
+        val ok = enviarTrasladoAlServidor(api, trasladoDao, traslado, listaPeajes).terminado
         if (ok) {
             trasladoDao.marcarSincronizado(traslado.id)
         }
@@ -34,12 +35,14 @@ class TrasladoRepository(
      * que el servidor la confirme: si no hay red, el SincronizadorTraslados la reenvia (por el
      * mismo PATCH, con la hora original) cuando vuelve la conexion.
      */
-    suspend fun resolverTraslado(traslado: TrasladoEntity) = withContext(ioDispatcher) {
+    suspend fun resolverTraslado(traslado: TrasladoEntity): ResultadoEnvio = withContext(ioDispatcher) {
         val pendiente = traslado.copy(estadoSincronizacion = "PENDIENTE_OFFLINE")
         trasladoDao.actualizar(pendiente)
-        if (enviarTrasladoAlServidor(api, trasladoDao, pendiente, emptyList())) {
+        val resultado = enviarTrasladoAlServidor(api, trasladoDao, pendiente, emptyList())
+        if (resultado.terminado) {
             trasladoDao.marcarSincronizado(pendiente.id)
         }
+        resultado
     }
 
     /**
@@ -64,7 +67,7 @@ class TrasladoRepository(
                 peajeDao.eliminarPorTraslado(dto.id)
                 if (dto.peajes.isNotEmpty()) {
                     peajeDao.insertarTodos(dto.peajes.map {
-                        PeajeEntity(trasladoId = dto.id, monto = it.monto, fotoUri = it.fotoUri, timestampFoto = it.timestampFoto)
+                        PeajeEntity(trasladoId = dto.id, monto = it.monto, fotoUri = it.fotoUri, timestampFoto = it.timestampFoto, fotoBase64 = it.fotoBase64)
                     })
                 }
             }.isSuccess
