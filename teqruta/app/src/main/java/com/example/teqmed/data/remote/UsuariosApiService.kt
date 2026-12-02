@@ -6,7 +6,6 @@ import com.example.teqmed.data.remote.dto.LoginResponseDto
 import com.example.teqmed.data.remote.dto.UsuarioDto
 import retrofit2.Response
 import retrofit2.http.Body
-import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -29,7 +28,4 @@ interface UsuariosApiService {
 
     @PATCH("api/usuarios/{id}/estado")
     suspend fun cambiarEstado(@Path("id") id: Long, @Body req: EstadoRequestDto): UsuarioDto
-
-    @DELETE("api/usuarios/{id}")
-    suspend fun eliminarUsuario(@Path("id") id: Long): Response<Unit>
 }

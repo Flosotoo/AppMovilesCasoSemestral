@@ -1,6 +1,5 @@
 package com.example.teqmed.ui.admin
 
-import android.database.sqlite.SQLiteConstraintException
 import com.example.teqmed.data.local.DestinoDao
 import com.example.teqmed.data.local.DestinoEntity
 import com.example.teqmed.data.local.ParametroSistemaDao
@@ -50,7 +49,7 @@ class AdminViewModelsTest {
     fun tearDown() { Dispatchers.resetMain() }
 
     @Test
-    fun destinosAdminViewModel_creaEditaCambiaEstadoYEliminaConRepo() = runTest {
+    fun destinosAdminViewModel_creaEditaYCambiaEstadoConRepo() = runTest {
         val dao = mockk<DestinoDao>(relaxed = true)
         val repo = mockk<MaestroRepository>(relaxed = true)
         every { dao.obtenerTodos() } returns flowOf(emptyList())
@@ -78,13 +77,21 @@ class AdminViewModelsTest {
         vm.guardarNuevoDestino()
         coVerify { repo.editarDestino(match { it.id == 5L && it.distanciaOficialKm == 15.0 }) }
 
-        vm.eliminarDestino(d)
-        coVerify { repo.eliminarDestino(d) }
+        // Sin servidor el destino nuevo no se crea y se informa al usuario
+        coEvery { repo.crearDestino(any()) } throws IOException("offline")
+        vm.abrirDialogoCrear()
+        vm.onFormInstitucionChange("Clínica Sur")
+        vm.onFormClienteChange("Banmédica")
+        vm.onFormComunaChange("Coronel")
+        vm.onFormTipoChange("CLINICA")
+        vm.onFormDistanciaChange("20.0")
+        vm.guardarNuevoDestino()
+        assertTrue(vm.uiState.value.errorGeneral!!.contains("conexión"))
         vm.cerrarDialogoCrear()
     }
 
     @Test
-    fun vehiculosAdminViewModel_creaEditaCambiaEstadoYEliminaConErrorFk() = runTest {
+    fun vehiculosAdminViewModel_creaEditaYCambiaEstado() = runTest {
         val dao = mockk<VehiculoDao>(relaxed = true)
         val repo = mockk<MaestroRepository>(relaxed = true)
         every { dao.obtenerTodos() } returns flowOf(emptyList())
@@ -111,10 +118,6 @@ class AdminViewModelsTest {
 
         vm.cambiarEstadoActivo("ABCD12", false)
         coVerify { repo.cambiarEstadoVehiculo("ABCD12", false) }
-
-        coEvery { repo.eliminarVehiculo(v) } throws SQLiteConstraintException("FK")
-        vm.eliminarVehiculo(v)
-        assertNotNull(vm.uiState.value.errorGeneral)
         vm.cerrarDialogoCrear()
     }
 

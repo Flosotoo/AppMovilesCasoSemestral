@@ -14,6 +14,7 @@ import com.example.teqmed.data.remote.dto.toEntity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Repositorio Offline-First para flota, destinos y tarifas conectado a ms-flota-destinos (:8082).
@@ -27,10 +28,15 @@ class MaestroRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     // --- Destinos ---
+    /**
+     * El destino se crea primero en el servidor para que el id sea el mismo en todos los equipos.
+     * Sin conexion lanza IOException y no se guarda nada localmente (los maestros los
+     * administra la oficina; el modo offline aplica a los traslados del tecnico).
+     */
     suspend fun crearDestino(destino: DestinoEntity): Long = withContext(ioDispatcher) {
-        val remoto = runCatching { api.crearDestino(destino.toDto()) }.getOrNull()
-        val entidad = if (remoto?.id != null) destino.copy(id = remoto.id) else destino
-        destinoDao.insertar(entidad)
+        val remoto = api.crearDestino(destino.toDto())
+        val id = remoto.id ?: throw IOException("El servidor no devolvió el id del destino")
+        destinoDao.insertar(destino.copy(id = id))
     }
 
     suspend fun editarDestino(destino: DestinoEntity) = withContext(ioDispatcher) {
@@ -41,11 +47,6 @@ class MaestroRepository(
     suspend fun cambiarEstadoDestino(id: Long, activo: Boolean) = withContext(ioDispatcher) {
         destinoDao.cambiarEstado(id, activo)
         runCatching { api.cambiarEstadoDestino(id, EstadoRequestDto(activo)) }
-    }
-
-    suspend fun eliminarDestino(destino: DestinoEntity) = withContext(ioDispatcher) {
-        destinoDao.eliminar(destino)
-        runCatching { api.eliminarDestino(destino.id) }
     }
 
     // --- Vehiculos ---
@@ -62,11 +63,6 @@ class MaestroRepository(
     suspend fun cambiarEstadoVehiculo(patente: String, activo: Boolean) = withContext(ioDispatcher) {
         vehiculoDao.cambiarEstado(patente, activo)
         runCatching { api.cambiarEstadoVehiculo(patente, EstadoRequestDto(activo)) }
-    }
-
-    suspend fun eliminarVehiculo(vehiculo: VehiculoEntity) = withContext(ioDispatcher) {
-        vehiculoDao.eliminar(vehiculo)
-        runCatching { api.eliminarVehiculo(vehiculo.patente) }
     }
 
     // --- Parametros ---

@@ -41,9 +41,4 @@ class TrasladoRepository(
             trasladoDao.marcarSincronizado(traslado.id)
         }
     }
-
-    suspend fun eliminarTraslado(traslado: TrasladoEntity) = withContext(ioDispatcher) {
-        trasladoDao.eliminar(traslado)
-        runCatching { api.eliminarTraslado(traslado.id) }
-    }
 }

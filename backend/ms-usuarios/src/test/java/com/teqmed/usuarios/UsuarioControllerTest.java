@@ -36,9 +36,11 @@ class UsuarioControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(4)));
 
+        // El listado nunca expone la clave
         mockMvc.perform(get("/api/usuarios"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(4))));
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(4))))
+                .andExpect(jsonPath("$[0].hashClave").doesNotExist());
     }
 
     @Test
@@ -78,6 +80,7 @@ class UsuarioControllerTest {
                         .content(nuevoJson))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.rut", is("55555555-5")))
+                .andExpect(jsonPath("$.hashClave").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
 
         // Duplicado de RUT o correo devuelve 409 Conflict
@@ -120,11 +123,12 @@ class UsuarioControllerTest {
                         .content("{\"email\":\"pedro@teqmed.cl\",\"clave\":\"pedro123\"}"))
                 .andExpect(status().isForbidden());
 
-        // Eliminar (DELETE)
+        // Baja logica: DELETE no existe y la cuenta sigue registrada como inactiva
         mockMvc.perform(delete("/api/usuarios/" + id))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isMethodNotAllowed());
 
         mockMvc.perform(get("/api/usuarios/" + id))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activo", is(false)));
     }
 }

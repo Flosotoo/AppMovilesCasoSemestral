@@ -90,8 +90,9 @@ class MaestrosControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo", is(false)));
 
+        // Baja logica: no existe DELETE y el vehiculo sigue registrado como inactivo
         mockMvc.perform(delete("/api/vehiculos/ZZYY99"))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isMethodNotAllowed());
 
         // Destino CRUD
         String destJson = """
@@ -137,7 +138,7 @@ class MaestrosControllerTest {
                 .andExpect(jsonPath("$.activo", is(false)));
 
         mockMvc.perform(delete("/api/destinos/" + idDest))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isMethodNotAllowed());
 
         // Parametro PUT
         mockMvc.perform(put("/api/parametros/PRECIO_COMBUSTIBLE_LITRO_CNE")

@@ -1,6 +1,5 @@
 package com.example.teqmed.data.repository
 
-import android.database.sqlite.SQLiteConstraintException
 import com.example.teqmed.data.local.DestinoDao
 import com.example.teqmed.data.local.DestinoEntity
 import com.example.teqmed.data.local.ParametroSistemaDao
@@ -33,7 +32,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
@@ -54,7 +53,7 @@ class RepositoriosRemotosTest {
     }
 
     @Test
-    fun usuarioRepository_creaOnlineConIdCanonicoYDegradaARoomSiFallaRed() = runTest {
+    fun usuarioRepository_creaEnServidorConIdCanonicoYSinRedNoGuardaLocal() = runTest {
         val dao = mockk<UsuarioDao>(relaxed = true)
         val api = mockk<UsuariosApiService>()
         val repo = UsuarioRepository(dao, api, testDispatcher)
@@ -79,10 +78,11 @@ class RepositoriosRemotosTest {
         repo.crearUsuario(nuevo)
         coVerify { dao.insertar(match { it.id == 42L && it.email == "ana@teqmed.cl" }) }
 
-        // Si el microservicio esta apagado, inserta igualmente en Room sin caer
+        // Si el microservicio esta apagado, lanza IOException y NO guarda en Room (evita choque de ids)
         coEvery { api.crearUsuario(any()) } throws IOException("ms-usuarios offline")
-        repo.crearUsuario(nuevo.copy(rut = "87654321-4", email = "otro@teqmed.cl"))
-        coVerify { dao.insertar(match { it.email == "otro@teqmed.cl" }) }
+        val resultado = runCatching { repo.crearUsuario(nuevo.copy(rut = "87654321-4", email = "otro@teqmed.cl")) }
+        assertTrue(resultado.exceptionOrNull() is IOException)
+        coVerify(exactly = 0) { dao.insertar(match { it.email == "otro@teqmed.cl" }) }
     }
 
     @Test
@@ -118,10 +118,6 @@ class RepositoriosRemotosTest {
         repo.editarDestino(editado)
         coVerify { destinoDao.actualizar(editado) }
         coVerify { api.editarDestino(15L, any()) }
-
-        repo.eliminarDestino(editado)
-        coVerify { destinoDao.eliminar(editado) }
-        coVerify { api.eliminarDestino(15L) }
 
         // Upsert no destructivo: si ya existe en Room usa actualizar, no reemplaza borrando FKs
         coEvery { api.listarDestinos() } returns listOf(
@@ -168,7 +164,7 @@ class RepositoriosRemotosTest {
     }
 
     @Test
-    fun destinosAdminViewModel_soportaEdicionYManejaRestriccionFkAlEliminar() = runTest {
+    fun destinosAdminViewModel_editarConservaPeajeYEstado() = runTest {
         val destinoDao = mockk<DestinoDao>(relaxed = true)
         val existente = DestinoEntity(
             id = 7L,
@@ -176,7 +172,9 @@ class RepositoriosRemotosTest {
             nombreCliente = "SS Biobío",
             tipoRecinto = "HOSPITAL",
             comuna = "Concepción",
-            distanciaOficialKm = 5.0
+            distanciaOficialKm = 5.0,
+            montoPeajeEstandar = 1800,
+            activo = false
         )
         every { destinoDao.obtenerTodos() } returns flowOf(listOf(existente))
 
@@ -185,12 +183,12 @@ class RepositoriosRemotosTest {
         assertEquals(7L, vm.uiState.value.destinoEditandoId)
         vm.onFormDistanciaChange("6.8")
         vm.guardarNuevoDestino()
-        coVerify { destinoDao.actualizar(match { it.id == 7L && it.distanciaOficialKm == 6.8 }) }
-
-        // Si eliminar lanza SQLiteConstraintException por FK RESTRICT, expone error amigable sin crashear
-        coEvery { destinoDao.eliminar(existente) } throws SQLiteConstraintException("FOREIGN KEY constraint failed")
-        vm.eliminarDestino(existente)
-        assertNotNull(vm.uiState.value.errorGeneral)
+        // Editar no debe resetear el peaje estandar ni reactivar un destino dado de baja
+        coVerify {
+            destinoDao.actualizar(match {
+                it.id == 7L && it.distanciaOficialKm == 6.8 && it.montoPeajeEstandar == 1800 && !it.activo
+            })
+        }
     }
 
     @Test
@@ -199,12 +197,12 @@ class RepositoriosRemotosTest {
         val uApi = mockk<UsuariosApiService>(relaxed = true)
         val uRepo = UsuarioRepository(uDao, uApi, testDispatcher)
         val u = UsuarioEntity(5L, "11111111-1", "Admin", "admin@teqmed.cl", "x", 1L)
-        coEvery { uApi.listarUsuarios() } returns listOf(UsuarioDto(5L, "11111111-1", "Admin", "admin@teqmed.cl", "x", 1L))
+        // El servidor ya no envia la clave: la sincronizacion debe conservar la que esta en Room
+        coEvery { uApi.listarUsuarios() } returns listOf(UsuarioDto(id = 5L, rut = "11111111-1", nombre = "Admin", email = "admin@teqmed.cl", rolId = 1L))
         coEvery { uDao.obtenerPorEmail("admin@teqmed.cl") } returns u
         uRepo.cambiarEstado(5L, false)
-        uRepo.eliminarUsuario(u)
         uRepo.sincronizarDesdeRemoto()
-        coVerify { uDao.actualizar(match { it.id == 5L }) }
+        coVerify { uDao.actualizar(match { it.id == 5L && it.hashClave == "x" }) }
 
         val dDao = mockk<DestinoDao>(relaxed = true)
         val vDao = mockk<VehiculoDao>(relaxed = true)
@@ -215,18 +213,8 @@ class RepositoriosRemotosTest {
         mRepo.crearVehiculo(v)
         mRepo.editarVehiculo(v.copy(modelo = "Rio 5"))
         mRepo.cambiarEstadoVehiculo("BBCC11", false)
-        mRepo.eliminarVehiculo(v)
         mRepo.cambiarEstadoDestino(1L, false)
         mRepo.actualizarParametro("PRECIO_COMBUSTIBLE_LITRO_CNE", 1320.0, "Manual")
         coVerify { mApi.actualizarParametro("PRECIO_COMBUSTIBLE_LITRO_CNE", any()) }
-
-        val tDao = mockk<TrasladoDao>(relaxed = true)
-        val peDao = mockk<PeajeDao>(relaxed = true)
-        val tApi = mockk<TrasladosApiService>(relaxed = true)
-        val tRepo = TrasladoRepository(tDao, peDao, tApi, testDispatcher)
-        val t = TrasladoEntity("t-del", 3L, "BBCC11", 1L, "IDA", 1000L, odometroInicial = 10.0)
-        tRepo.eliminarTraslado(t)
-        coVerify { tDao.eliminar(t) }
-        coVerify { tApi.eliminarTraslado("t-del") }
     }
 }

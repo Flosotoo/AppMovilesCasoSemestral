@@ -2,9 +2,7 @@ package com.example.teqmed.data.remote
 
 import com.example.teqmed.data.remote.dto.ResolucionRequestDto
 import com.example.teqmed.data.remote.dto.TrasladoRemotoDto
-import retrofit2.Response
 import retrofit2.http.Body
-import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -28,7 +26,4 @@ interface TrasladosApiService {
 
     @PATCH("api/traslados/{id}/resolucion")
     suspend fun resolverTraslado(@Path("id") id: String, @Body req: ResolucionRequestDto): TrasladoRemotoDto
-
-    @DELETE("api/traslados/{id}")
-    suspend fun eliminarTraslado(@Path("id") id: String): Response<Unit>
 }

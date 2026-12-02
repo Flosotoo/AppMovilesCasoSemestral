@@ -9,6 +9,7 @@ import com.example.teqmed.data.remote.dto.toEntity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Repositorio Offline-First de usuarios conectado a ms-usuarios (:8081).
@@ -19,20 +20,19 @@ class UsuarioRepository(
     private val api: UsuariosApiService,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
+    /**
+     * La cuenta se crea primero en el servidor para que el id sea el mismo en todos los equipos.
+     * Sin conexion lanza IOException y no se guarda nada localmente.
+     */
     suspend fun crearUsuario(usuario: UsuarioEntity): Long = withContext(ioDispatcher) {
-        val remoto = runCatching { api.crearUsuario(usuario.toDto()) }.getOrNull()
-        val entidadFinal = if (remoto?.id != null) usuario.copy(id = remoto.id) else usuario
-        usuarioDao.insertar(entidadFinal)
+        val remoto = api.crearUsuario(usuario.toDto())
+        val id = remoto.id ?: throw IOException("El servidor no devolvió el id del usuario")
+        usuarioDao.insertar(usuario.copy(id = id))
     }
 
     suspend fun cambiarEstado(id: Long, activo: Boolean) = withContext(ioDispatcher) {
         usuarioDao.cambiarEstado(id, activo)
         runCatching { api.cambiarEstado(id, EstadoRequestDto(activo)) }
-    }
-
-    suspend fun eliminarUsuario(usuario: UsuarioEntity) = withContext(ioDispatcher) {
-        usuarioDao.eliminar(usuario)
-        runCatching { api.eliminarUsuario(usuario.id) }
     }
 
     suspend fun sincronizarDesdeRemoto() = withContext(ioDispatcher) {
@@ -43,7 +43,8 @@ class UsuarioRepository(
                 ?: usuarioDao.obtenerPorRut(entidad.rut)
                 ?: if (entidad.id > 0L) usuarioDao.obtenerPorId(entidad.id) else null
             if (existente != null) {
-                usuarioDao.actualizar(entidad.copy(id = existente.id))
+                // El servidor no envia la clave: se conserva la que ya estaba en el telefono
+                usuarioDao.actualizar(entidad.copy(id = existente.id, hashClave = existente.hashClave))
             } else {
                 runCatching { usuarioDao.insertar(entidad) }
             }

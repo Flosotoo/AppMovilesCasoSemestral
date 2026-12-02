@@ -5,9 +5,7 @@ import com.example.teqmed.data.remote.dto.EstadoRequestDto
 import com.example.teqmed.data.remote.dto.ParametroDto
 import com.example.teqmed.data.remote.dto.ParametroRequestDto
 import com.example.teqmed.data.remote.dto.VehiculoDto
-import retrofit2.Response
 import retrofit2.http.Body
-import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -28,9 +26,6 @@ interface MaestrosApiService {
     @PATCH("api/vehiculos/{patente}/estado")
     suspend fun cambiarEstadoVehiculo(@Path("patente") patente: String, @Body req: EstadoRequestDto): VehiculoDto
 
-    @DELETE("api/vehiculos/{patente}")
-    suspend fun eliminarVehiculo(@Path("patente") patente: String): Response<Unit>
-
     @GET("api/destinos")
     suspend fun listarDestinos(): List<DestinoDto>
 
@@ -42,9 +37,6 @@ interface MaestrosApiService {
 
     @PATCH("api/destinos/{id}/estado")
     suspend fun cambiarEstadoDestino(@Path("id") id: Long, @Body req: EstadoRequestDto): DestinoDto
-
-    @DELETE("api/destinos/{id}")
-    suspend fun eliminarDestino(@Path("id") id: Long): Response<Unit>
 
     @GET("api/parametros")
     suspend fun listarParametros(): List<ParametroDto>

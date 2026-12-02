@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -129,9 +128,6 @@ fun VehiculosAdminScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { viewModel.abrirDialogoEditar(vehiculo) }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Editar vehículo")
-                            }
-                            IconButton(onClick = { viewModel.eliminarVehiculo(vehiculo) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Eliminar vehículo", tint = MaterialTheme.colorScheme.error)
                             }
                             Switch(
                                 checked = vehiculo.activo,

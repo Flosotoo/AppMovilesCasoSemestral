@@ -1,7 +1,6 @@
 package com.example.teqmed.data.local
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -77,9 +76,6 @@ interface UsuarioDao {
     @Update
     suspend fun actualizar(usuario: UsuarioEntity)
 
-    @Delete
-    suspend fun eliminar(usuario: UsuarioEntity)
-
     @Query("UPDATE usuarios SET activo = :activo, actualizado_en = :actualizadoEn WHERE id = :id")
     suspend fun cambiarEstado(id: Long, activo: Boolean, actualizadoEn: Long = System.currentTimeMillis())
 
@@ -107,9 +103,6 @@ interface VehiculoDao {
     @Update
     suspend fun actualizar(vehiculo: VehiculoEntity)
 
-    @Delete
-    suspend fun eliminar(vehiculo: VehiculoEntity)
-
     @Query("UPDATE vehiculos SET activo = :activo, actualizado_en = :actualizadoEn WHERE patente = :patente")
     suspend fun cambiarEstado(patente: String, activo: Boolean, actualizadoEn: Long = System.currentTimeMillis())
 
@@ -133,9 +126,6 @@ interface DestinoDao {
 
     @Update
     suspend fun actualizar(destino: DestinoEntity)
-
-    @Delete
-    suspend fun eliminar(destino: DestinoEntity)
 
     @Query("UPDATE destinos SET activo = :activo, actualizado_en = :actualizadoEn WHERE id = :id")
     suspend fun cambiarEstado(id: Long, activo: Boolean, actualizadoEn: Long = System.currentTimeMillis())
@@ -216,9 +206,6 @@ interface TrasladoDao {
 
     @Update
     suspend fun actualizar(traslado: TrasladoEntity)
-
-    @Delete
-    suspend fun eliminar(traslado: TrasladoEntity)
 
     @Query("UPDATE traslados SET estado_sincronizacion = 'SINCRONIZADO' WHERE id = :id")
     suspend fun marcarSincronizado(id: String)

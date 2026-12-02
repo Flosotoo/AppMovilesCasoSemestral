@@ -32,7 +32,8 @@ data class UsuarioDto(
     @SerializedName("rut") val rut: String,
     @SerializedName("nombre") val nombre: String,
     @SerializedName("email") val email: String,
-    @SerializedName("hashClave") val hashClave: String,
+    // Solo viaja al crear la cuenta; el servidor nunca la devuelve
+    @SerializedName("hashClave") val hashClave: String? = null,
     @SerializedName("rolId") val rolId: Long,
     @SerializedName("activo") val activo: Boolean = true,
     @SerializedName("primerAcceso") val primerAcceso: Boolean = true,
@@ -58,7 +59,7 @@ fun UsuarioDto.toEntity(): UsuarioEntity = UsuarioEntity(
     rut = rut,
     nombre = nombre,
     email = email,
-    hashClave = hashClave,
+    hashClave = hashClave ?: "",
     rolId = rolId,
     activo = activo,
     primerAcceso = primerAcceso,

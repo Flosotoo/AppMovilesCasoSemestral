@@ -52,10 +52,6 @@ class FakeTrasladoDaoParaSync : TrasladoDao {
         traslados[traslado.id] = traslado
     }
 
-    override suspend fun eliminar(traslado: TrasladoEntity) {
-        traslados.remove(traslado.id)
-    }
-
     override suspend fun marcarSincronizado(id: String) {
         val t = traslados[id]
         if (t != null) {

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 data class FormularioUsuarioState(
     val rut: String = "",
@@ -168,6 +169,9 @@ class UsuariosAdminViewModel(
                 )
                 if (usuarioRepo != null) usuarioRepo.crearUsuario(entidad) else usuarioDao.insertar(entidad)
                 _uiState.update { it.copy(mostrandoDialogoCrear = false, errorGeneral = null) }
+            } catch (e: IOException) {
+                // Las cuentas se crean en el servidor para que el id sea el mismo en todos los equipos
+                _uiState.update { it.copy(errorGeneral = "Para crear cuentas se requiere conexión con el servidor.") }
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorGeneral = "Error al crear usuario: ${e.message}") }
             }

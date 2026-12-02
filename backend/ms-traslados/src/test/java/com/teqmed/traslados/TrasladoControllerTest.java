@@ -120,11 +120,11 @@ class TrasladoControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)));
 
-        // Eliminacion (DELETE) con cascada sobre peajes
+        // Sin borrado: DELETE no existe y el traslado sigue disponible para auditoria
         mockMvc.perform(delete("/api/traslados/" + uuid))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isMethodNotAllowed());
 
         mockMvc.perform(get("/api/traslados/" + uuid))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isOk());
     }
 }

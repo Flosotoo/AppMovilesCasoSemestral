@@ -1,6 +1,5 @@
 package com.example.teqmed.ui.admin
 
-import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.teqmed.data.local.VehiculoDao
@@ -78,13 +77,18 @@ class VehiculosAdminViewModel(
         }
     }
 
+    // Registro tal como estaba antes de editar; null cuando se está creando uno nuevo
+    private var vehiculoOriginal: VehiculoEntity? = null
+
     fun abrirDialogoCrear() {
+        vehiculoOriginal = null
         _uiState.update {
             it.copy(mostrandoDialogoCrear = true, vehiculoEditandoPatente = null, formulario = FormularioVehiculoState(), errorGeneral = null)
         }
     }
 
     fun abrirDialogoEditar(vehiculo: VehiculoEntity) {
+        vehiculoOriginal = vehiculo
         _uiState.update {
             it.copy(
                 mostrandoDialogoCrear = true,
@@ -103,6 +107,7 @@ class VehiculosAdminViewModel(
     }
 
     fun cerrarDialogoCrear() {
+        vehiculoOriginal = null
         _uiState.update { it.copy(mostrandoDialogoCrear = false, vehiculoEditandoPatente = null) }
     }
 
@@ -120,21 +125,7 @@ class VehiculosAdminViewModel(
         }
     }
 
-    fun eliminarVehiculo(vehiculo: VehiculoEntity) {
-        viewModelScope.launch {
-            try {
-                if (maestroRepo != null) maestroRepo.eliminarVehiculo(vehiculo)
-                else vehiculoDao.eliminar(vehiculo)
-                _uiState.update { it.copy(errorGeneral = null) }
-            } catch (_: SQLiteConstraintException) {
-                _uiState.update {
-                    it.copy(errorGeneral = "No se puede eliminar '${vehiculo.patente}' porque tiene traslados históricos asociados. Use el interruptor para desactivarlo.")
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(errorGeneral = "Error al eliminar vehículo: ${e.message}") }
-            }
-        }
-    }
+    // No hay eliminar: los vehículos se desactivan con el interruptor (baja lógica, RF-33)
 
     fun guardarNuevoVehiculo() {
         val formValidado = _uiState.value.formulario.validar()
@@ -142,23 +133,33 @@ class VehiculosAdminViewModel(
 
         if (!formValidado.esValido) return
 
-        val editandoPatente = _uiState.value.vehiculoEditandoPatente
+        val original = vehiculoOriginal
         viewModelScope.launch {
             try {
-                val entidad = VehiculoEntity(
-                    patente = (editandoPatente ?: formValidado.patente).trim().uppercase(),
-                    marca = formValidado.marca.trim(),
-                    modelo = formValidado.modelo.trim(),
-                    propiedad = formValidado.propiedad,
-                    tipoCombustible = formValidado.tipoCombustible,
-                    rendimientoKmL = formValidado.rendimientoKmL.toDouble(),
-                    activo = true
-                )
-                if (editandoPatente != null) {
-                    if (maestroRepo != null) maestroRepo.editarVehiculo(entidad) else vehiculoDao.actualizar(entidad)
+                if (original != null) {
+                    // Editar no es crear de nuevo: copy() conserva patente y estado activo
+                    val editado = original.copy(
+                        marca = formValidado.marca.trim(),
+                        modelo = formValidado.modelo.trim(),
+                        propiedad = formValidado.propiedad,
+                        tipoCombustible = formValidado.tipoCombustible,
+                        rendimientoKmL = formValidado.rendimientoKmL.toDouble(),
+                        actualizadoEn = System.currentTimeMillis()
+                    )
+                    if (maestroRepo != null) maestroRepo.editarVehiculo(editado) else vehiculoDao.actualizar(editado)
                 } else {
-                    if (maestroRepo != null) maestroRepo.crearVehiculo(entidad) else vehiculoDao.insertar(entidad)
+                    val nuevo = VehiculoEntity(
+                        patente = formValidado.patente.trim().uppercase(),
+                        marca = formValidado.marca.trim(),
+                        modelo = formValidado.modelo.trim(),
+                        propiedad = formValidado.propiedad,
+                        tipoCombustible = formValidado.tipoCombustible,
+                        rendimientoKmL = formValidado.rendimientoKmL.toDouble(),
+                        activo = true
+                    )
+                    if (maestroRepo != null) maestroRepo.crearVehiculo(nuevo) else vehiculoDao.insertar(nuevo)
                 }
+                vehiculoOriginal = null
                 _uiState.update { it.copy(mostrandoDialogoCrear = false, vehiculoEditandoPatente = null, errorGeneral = null) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorGeneral = "Error al guardar vehículo: ${e.message}") }

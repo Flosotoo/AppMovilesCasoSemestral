@@ -29,6 +29,16 @@ public class UsuarioController {
     public record EstadoRequest(boolean activo) {}
     public record LoginResponse(Long id, String rut, String nombre, String email, Long rolId, String rolCodigo, boolean consentimientoUbicacion) {}
 
+    /** Lo que la API devuelve de un usuario: todo menos la clave, que nunca sale del servidor. */
+    public record UsuarioResponse(Long id, String rut, String nombre, String email, Long rolId,
+                                  boolean activo, boolean primerAcceso, boolean consentimientoUbicacion,
+                                  long actualizadoEn) {
+        static UsuarioResponse desde(Usuario u) {
+            return new UsuarioResponse(u.getId(), u.getRut(), u.getNombre(), u.getEmail(), u.getRolId(),
+                    u.isActivo(), u.isPrimerAcceso(), u.isConsentimientoUbicacion(), u.getActualizadoEn());
+        }
+    }
+
     @GetMapping("/roles")
     public List<Rol> listarRoles() {
         return rolRepo.findAll();
@@ -54,13 +64,15 @@ public class UsuarioController {
     }
 
     @GetMapping("/usuarios")
-    public List<Usuario> listarUsuarios() {
-        return usuarioRepo.findAll();
+    public List<UsuarioResponse> listarUsuarios() {
+        return usuarioRepo.findAll().stream().map(UsuarioResponse::desde).toList();
     }
 
     @GetMapping("/usuarios/{id}")
-    public ResponseEntity<Usuario> obtenerUsuario(@PathVariable Long id) {
-        return usuarioRepo.findById(id).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<UsuarioResponse> obtenerUsuario(@PathVariable Long id) {
+        return usuarioRepo.findById(id)
+                .map(u -> ResponseEntity.ok(UsuarioResponse.desde(u)))
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/usuarios")
@@ -70,7 +82,7 @@ public class UsuarioController {
         }
         nuevo.setId(null);
         nuevo.setActualizadoEn(System.currentTimeMillis());
-        return ResponseEntity.status(HttpStatus.CREATED).body(usuarioRepo.save(nuevo));
+        return ResponseEntity.status(HttpStatus.CREATED).body(UsuarioResponse.desde(usuarioRepo.save(nuevo)));
     }
 
     @PutMapping("/usuarios/{id}")
@@ -87,25 +99,18 @@ public class UsuarioController {
             existente.setPrimerAcceso(datos.isPrimerAcceso());
             existente.setConsentimientoUbicacion(datos.isConsentimientoUbicacion());
             existente.setActualizadoEn(System.currentTimeMillis());
-            return ResponseEntity.ok(usuarioRepo.save(existente));
+            return ResponseEntity.ok(UsuarioResponse.desde(usuarioRepo.save(existente)));
         }).orElse(ResponseEntity.notFound().build());
     }
 
     @PatchMapping("/usuarios/{id}/estado")
-    public ResponseEntity<Usuario> cambiarEstado(@PathVariable Long id, @RequestBody EstadoRequest req) {
+    public ResponseEntity<UsuarioResponse> cambiarEstado(@PathVariable Long id, @RequestBody EstadoRequest req) {
         return usuarioRepo.findById(id).map(existente -> {
             existente.setActivo(req.activo());
             existente.setActualizadoEn(System.currentTimeMillis());
-            return ResponseEntity.ok(usuarioRepo.save(existente));
+            return ResponseEntity.ok(UsuarioResponse.desde(usuarioRepo.save(existente)));
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    @DeleteMapping("/usuarios/{id}")
-    public ResponseEntity<Void> eliminarUsuario(@PathVariable Long id) {
-        if (!usuarioRepo.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
-        usuarioRepo.deleteById(id);
-        return ResponseEntity.noContent().build();
-    }
+    // Sin DELETE: una cuenta se desactiva, nunca se borra, para no dejar traslados sin autor (RF-35)
 }

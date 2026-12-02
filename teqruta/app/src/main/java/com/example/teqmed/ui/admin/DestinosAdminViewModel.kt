@@ -1,6 +1,5 @@
 package com.example.teqmed.ui.admin
 
-import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.teqmed.data.local.DestinoDao
@@ -12,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 data class FormularioDestinoState(
     val nombreInstitucion: String = "",
@@ -78,7 +78,11 @@ class DestinosAdminViewModel(
         }
     }
 
+    // Registro tal como estaba antes de editar; null cuando se está creando uno nuevo
+    private var destinoOriginal: DestinoEntity? = null
+
     fun abrirDialogoCrear() {
+        destinoOriginal = null
         _uiState.update {
             it.copy(
                 mostrandoDialogoCrear = true,
@@ -90,6 +94,7 @@ class DestinosAdminViewModel(
     }
 
     fun abrirDialogoEditar(destino: DestinoEntity) {
+        destinoOriginal = destino
         _uiState.update {
             it.copy(
                 mostrandoDialogoCrear = true,
@@ -107,6 +112,7 @@ class DestinosAdminViewModel(
     }
 
     fun cerrarDialogoCrear() {
+        destinoOriginal = null
         _uiState.update { it.copy(mostrandoDialogoCrear = false, destinoEditandoId = null) }
     }
 
@@ -126,24 +132,7 @@ class DestinosAdminViewModel(
         }
     }
 
-    fun eliminarDestino(destino: DestinoEntity) {
-        viewModelScope.launch {
-            try {
-                if (maestroRepo != null) {
-                    maestroRepo.eliminarDestino(destino)
-                } else {
-                    destinoDao.eliminar(destino)
-                }
-                _uiState.update { it.copy(errorGeneral = null) }
-            } catch (_: SQLiteConstraintException) {
-                _uiState.update {
-                    it.copy(errorGeneral = "No se puede eliminar '${destino.nombreInstitucion}' porque tiene traslados históricos asociados. Use el interruptor para desactivarlo.")
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(errorGeneral = "Error al eliminar destino: ${e.message}") }
-            }
-        }
-    }
+    // No hay eliminar: los destinos se desactivan con el interruptor (baja lógica, RF-33)
 
     fun guardarNuevoDestino() {
         val formValidado = _uiState.value.formulario.validar()
@@ -151,25 +140,37 @@ class DestinosAdminViewModel(
 
         if (!formValidado.esValido) return
 
-        val editandoId = _uiState.value.destinoEditandoId
+        val original = destinoOriginal
         viewModelScope.launch {
             try {
-                val entidad = DestinoEntity(
-                    id = editandoId ?: 0L,
-                    nombreInstitucion = formValidado.nombreInstitucion.trim(),
-                    nombreCliente = formValidado.nombreCliente.trim(),
-                    tipoRecinto = formValidado.tipoRecinto,
-                    comuna = formValidado.comuna.trim(),
-                    distanciaOficialKm = formValidado.distanciaOficialKm.toDouble(),
-                    montoPeajeEstandar = 0,
-                    activo = true
-                )
-                if (editandoId != null) {
-                    if (maestroRepo != null) maestroRepo.editarDestino(entidad) else destinoDao.actualizar(entidad)
+                if (original != null) {
+                    // Editar no es crear de nuevo: copy() conserva peaje, estado activo e id
+                    val editado = original.copy(
+                        nombreInstitucion = formValidado.nombreInstitucion.trim(),
+                        nombreCliente = formValidado.nombreCliente.trim(),
+                        tipoRecinto = formValidado.tipoRecinto,
+                        comuna = formValidado.comuna.trim(),
+                        distanciaOficialKm = formValidado.distanciaOficialKm.toDouble(),
+                        actualizadoEn = System.currentTimeMillis()
+                    )
+                    if (maestroRepo != null) maestroRepo.editarDestino(editado) else destinoDao.actualizar(editado)
                 } else {
-                    if (maestroRepo != null) maestroRepo.crearDestino(entidad) else destinoDao.insertar(entidad)
+                    val nuevo = DestinoEntity(
+                        nombreInstitucion = formValidado.nombreInstitucion.trim(),
+                        nombreCliente = formValidado.nombreCliente.trim(),
+                        tipoRecinto = formValidado.tipoRecinto,
+                        comuna = formValidado.comuna.trim(),
+                        distanciaOficialKm = formValidado.distanciaOficialKm.toDouble(),
+                        montoPeajeEstandar = 0,
+                        activo = true
+                    )
+                    if (maestroRepo != null) maestroRepo.crearDestino(nuevo) else destinoDao.insertar(nuevo)
                 }
+                destinoOriginal = null
                 _uiState.update { it.copy(mostrandoDialogoCrear = false, destinoEditandoId = null, errorGeneral = null) }
+            } catch (e: IOException) {
+                // Los maestros se crean en el servidor para que el id sea el mismo en todos los equipos
+                _uiState.update { it.copy(errorGeneral = "Para guardar destinos se requiere conexión con el servidor.") }
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorGeneral = "Error al guardar destino: ${e.message}") }
             }

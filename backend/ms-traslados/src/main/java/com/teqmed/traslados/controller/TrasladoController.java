@@ -88,10 +88,5 @@ public class TrasladoController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable String id) {
-        if (!trasladoRepo.existsById(id)) return ResponseEntity.notFound().build();
-        trasladoRepo.deleteById(id);
-        return ResponseEntity.noContent().build();
-    }
+    // Sin DELETE: los traslados son registro auditable y no se borran
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material3.AlertDialog
@@ -128,9 +127,6 @@ fun DestinosAdminScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { viewModel.abrirDialogoEditar(destino) }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Editar destino")
-                            }
-                            IconButton(onClick = { viewModel.eliminarDestino(destino) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Eliminar destino", tint = MaterialTheme.colorScheme.error)
                             }
                             Switch(
                                 checked = destino.activo,

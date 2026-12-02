@@ -65,13 +65,7 @@ public class MaestrosController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    @DeleteMapping("/vehiculos/{patente}")
-    public ResponseEntity<Void> eliminarVehiculo(@PathVariable String patente) {
-        String pat = patente.trim().toUpperCase();
-        if (!vehRepo.existsById(pat)) return ResponseEntity.notFound().build();
-        vehRepo.deleteById(pat);
-        return ResponseEntity.noContent().build();
-    }
+    // Sin DELETE: un vehiculo con traslados historicos se desactiva, nunca se borra (RF-33)
 
     // --- Destinos ---
     @GetMapping("/destinos")
@@ -108,12 +102,7 @@ public class MaestrosController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    @DeleteMapping("/destinos/{id}")
-    public ResponseEntity<Void> eliminarDestino(@PathVariable Long id) {
-        if (!destRepo.existsById(id)) return ResponseEntity.notFound().build();
-        destRepo.deleteById(id);
-        return ResponseEntity.noContent().build();
-    }
+    // Sin DELETE: un destino con traslados historicos se desactiva, nunca se borra (RF-33)
 
     // --- Parametros ---
     @GetMapping("/parametros")
