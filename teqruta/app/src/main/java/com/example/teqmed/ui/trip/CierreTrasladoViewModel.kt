@@ -49,6 +49,9 @@ class CierreTrasladoViewModel(
     )
     val uiState: StateFlow<CierreTrasladoUiState> = _uiState.asStateFlow()
 
+    /** Fotos ya comprimidas de una correccion (uri -> Base64), por si el archivo ya no existe. */
+    private var fotosPrevias: Map<String, String> = emptyMap()
+
     init {
         // Carga las tolerancias de desviacion configuradas para que la alerta en pantalla
         // use las mismas que el calculo al guardar
@@ -70,10 +73,19 @@ class CierreTrasladoViewModel(
         val actual = runCatching { trasladoDao?.obtenerPorId(trasladoId) }.getOrNull() ?: return
         if (actual.estado != "OBSERVADO") return
         val peajesGuardados = runCatching { peajeDao?.obtenerPorTraslado(trasladoId) }.getOrNull().orEmpty()
+        // La foto original puede haberse borrado del cache del telefono: se guarda la version
+        // comprimida que ya tenia para no perderla al reenviar
+        fotosPrevias = peajesGuardados
+            .filter { it.fotoUri.isNotBlank() && !it.fotoBase64.isNullOrBlank() }
+            .associate { it.fotoUri to it.fotoBase64!! }
         _uiState.update { estado ->
             estado.copy(
                 esCorreccion = true,
                 comentarioObservacion = actual.comentarioResolucion,
+                // Se muestra la ubicacion de llegada original: la correccion no la cambia
+                latitudGpsFin = actual.latitudFin,
+                longitudGpsFin = actual.longitudFin,
+                capturandoGps = false,
                 odometroFinal = actual.odometroFinal?.let { formatearOdometro(it) } ?: estado.odometroFinal,
                 peajes = peajesGuardados.map { ItemPeaje(monto = it.monto.toString(), fotoUri = it.fotoUri.ifBlank { null }) }
             ).validar()
@@ -137,6 +149,8 @@ class CierreTrasladoViewModel(
     }
 
     fun onUbicacionGpsCapturada(lat: Double, lng: Double) {
+        // En una correccion se conserva la ubicacion de llegada original (evidencia de presencia)
+        if (_uiState.value.esCorreccion) return
         _uiState.update {
             it.copy(
                 latitudGpsFin = lat,
@@ -144,6 +158,11 @@ class CierreTrasladoViewModel(
                 capturandoGps = false
             )
         }
+    }
+
+    /** El tecnico leyo el aviso de conflicto: vuelve a su bandeja. */
+    fun confirmarAvisoConflicto() {
+        _uiState.update { it.copy(avisoConflicto = null, trasladoCerradoExitoso = true) }
     }
 
     fun cerrarTraslado() {
@@ -159,11 +178,17 @@ class CierreTrasladoViewModel(
                 val distanciaDeclarada = odoFin - odometroInicial
                 val montoTotalPeajes = validado.totalPeajes
 
+                // Si es la correccion de un OBSERVADO se conservan la hora, la ubicacion de
+                // llegada y el precio congelado del cierre original
+                val original = trasladoDao?.obtenerPorId(trasladoId)
+                val esCorreccion = original?.estado == "OBSERVADO"
+                val precioCongelado = original?.precioLitroAplicado?.takeIf { esCorreccion && it > 0.0 }
+
                 // 1. Resuelve el precio (CLP/L) del combustible de ESTE vehiculo vía 2 niveles
                 // (servidor -> Room). La formula es la misma para Empresa y Particular (RN02).
                 val parametroPrecio = TipoParametro.precioPara(tipoCombustible).name
-                val tarifa = tarifaRepo?.obtenerPrecioLitroVigente(parametroPrecio)
-                val precioLitro = tarifa?.precioLitro
+                val precioLitro = precioCongelado
+                    ?: tarifaRepo?.obtenerPrecioLitroVigente(parametroPrecio)?.precioLitro
                     ?: parametroDao?.obtenerPorTipo(parametroPrecio)?.valor
 
                 if (precioLitro == null || precioLitro <= 0.0) {
@@ -191,12 +216,13 @@ class CierreTrasladoViewModel(
                 trasladoDao?.let { dao ->
                     val trasladoActual = dao.obtenerPorId(trasladoId)
                     if (trasladoActual != null) {
+                        val ahora = System.currentTimeMillis()
                         val actualizado = trasladoActual.copy(
-                            timestampFin = System.currentTimeMillis(),
+                            timestampFin = if (esCorreccion) trasladoActual.timestampFin ?: ahora else ahora,
                             odometroFinal = odoFin,
-                            latitudFin = validado.latitudGpsFin,
-                            longitudFin = validado.longitudGpsFin,
-                            timestampGpsFin = System.currentTimeMillis(),
+                            latitudFin = if (esCorreccion) trasladoActual.latitudFin else validado.latitudGpsFin,
+                            longitudFin = if (esCorreccion) trasladoActual.longitudFin else validado.longitudGpsFin,
+                            timestampGpsFin = if (esCorreccion) trasladoActual.timestampGpsFin else ahora,
                             montoPeajes = montoTotalPeajes,
                             costoTotal = resultadoCalculo.costoTotal,
                             precioLitroAplicado = precioLitro,
@@ -217,7 +243,8 @@ class CierreTrasladoViewModel(
                 val compresor = comprimirFoto
                 val entidadesPeaje = if (compresor == null) {
                     validado.peajes.map { item ->
-                        PeajeEntity(trasladoId = trasladoId, monto = item.montoNumerico, fotoUri = item.fotoUri ?: "")
+                        val uri = item.fotoUri ?: ""
+                        PeajeEntity(trasladoId = trasladoId, monto = item.montoNumerico, fotoUri = uri, fotoBase64 = fotosPrevias[uri])
                     }
                 } else withContext(Dispatchers.IO) {
                     validado.peajes.map { item ->
@@ -226,7 +253,8 @@ class CierreTrasladoViewModel(
                             trasladoId = trasladoId,
                             monto = item.montoNumerico,
                             fotoUri = uri,
-                            fotoBase64 = if (uri.isNotBlank()) compresor(uri) else null
+                            // Si el archivo ya no existe se reusa la foto comprimida que ya tenia
+                            fotoBase64 = if (uri.isNotBlank()) compresor(uri) ?: fotosPrevias[uri] else null
                         )
                     }
                 }
@@ -240,6 +268,20 @@ class CierreTrasladoViewModel(
                 // 6. Sincronización inmediata hacia ms-traslados (:8083) si hay red
                 trasladoDao?.obtenerPorId(trasladoId)?.let { cerrado ->
                     trasladoRepo?.sincronizarTraslado(cerrado, entidadesPeaje)
+                }
+
+                // Si el servidor rechazo la correccion (409) se guardo su version: el estado ya
+                // no es FINALIZADO, y se avisa al tecnico antes de volver
+                val estadoFinal = trasladoDao?.obtenerPorId(trasladoId)?.estado
+                if (esCorreccion && estadoFinal != null && estadoFinal != "FINALIZADO") {
+                    _uiState.update {
+                        it.copy(
+                            guardando = false,
+                            avisoConflicto = "El jefe ya había resuelto este traslado (estado: $estadoFinal), " +
+                                "por lo que tu corrección no se aplicó. Se muestra la decisión registrada en el servidor."
+                        )
+                    }
+                    return@launch
                 }
 
                 _uiState.update { it.copy(guardando = false, trasladoCerradoExitoso = true) }

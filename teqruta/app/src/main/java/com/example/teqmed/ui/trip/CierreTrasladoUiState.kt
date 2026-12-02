@@ -40,7 +40,9 @@ data class CierreTrasladoUiState(
     // Control de UI
     val guardando: Boolean = false,
     val errorGeneral: String? = null,
-    val trasladoCerradoExitoso: Boolean = false
+    val trasladoCerradoExitoso: Boolean = false,
+    /** La correccion no se aplico porque el jefe ya habia resuelto el traslado en el servidor. */
+    val avisoConflicto: String? = null
 ) {
     val totalPeajes: Int
         get() = peajes.sumOf { it.montoNumerico }

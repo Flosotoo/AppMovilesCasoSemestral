@@ -147,4 +147,66 @@ class PendientesFinalesTest {
         assertEquals("130", estado.odometroFinal)
         assertEquals("1500", estado.peajes.single().monto)
     }
+
+    private fun observadoCerrado() = traslado("OBSERVADO", "OBSERVADO").copy(
+        timestampFin = 5000L, timestampGpsFin = 5000L, latitudFin = -33.45, longitudFin = -70.66,
+        precioLitroAplicado = 1200.0
+    )
+
+    @Test
+    fun correccion_conservaHoraGpsPrecioYFotoOriginales() = runTest {
+        val trasladoDao = mockk<TrasladoDao>(relaxed = true)
+        val peajeDao = mockk<PeajeDao>(relaxed = true)
+        coEvery { trasladoDao.obtenerPorId("t-1") } returns observadoCerrado()
+        // La foto original ya no existe en el cache, pero su version comprimida si
+        coEvery { peajeDao.obtenerPorTraslado("t-1") } returns
+            listOf(PeajeEntity(trasladoId = "t-1", monto = 1500, fotoUri = "content://foto", fotoBase64 = "QUJD"))
+
+        // Sin tarifaRepo ni parametroDao: si no usara el precio congelado fallaria por "Tarifa no disponible"
+        val vm = CierreTrasladoViewModel(
+            trasladoId = "t-1", odometroInicial = 100.0, distanciaOficialKm = 30.0,
+            propiedadVehiculo = PropiedadVehiculo.EMPRESA, rendimientoKmL = 12.0,
+            trasladoDao = trasladoDao, peajeDao = peajeDao
+        )
+        vm.onUbicacionGpsCapturada(1.0, 1.0) // ubicacion al corregir: se ignora
+        vm.onOdometroFinalChange("128")
+        vm.cerrarTraslado()
+
+        assertNull(vm.uiState.value.errorGeneral)
+        coVerify {
+            trasladoDao.actualizar(match {
+                it.odometroFinal == 128.0 && it.timestampFin == 5000L && it.timestampGpsFin == 5000L &&
+                    it.latitudFin == -33.45 && it.longitudFin == -70.66 &&
+                    it.precioLitroAplicado == 1200.0 && it.estado == "FINALIZADO"
+            })
+        }
+        coVerify { peajeDao.insertarTodos(match { it.single().fotoBase64 == "QUJD" }) }
+    }
+
+    @Test
+    fun correccionRechazadaPorQueElJefeYaResolvio_avisaAlTecnico() = runTest {
+        val trasladoDao = mockk<TrasladoDao>(relaxed = true)
+        val peajeDao = mockk<PeajeDao>(relaxed = true)
+        val api = mockk<TrasladosApiService>()
+        // 1a lectura: OBSERVADO (precarga y guardado); tras el 409 queda la version del servidor
+        coEvery { trasladoDao.obtenerPorId("t-1") } returnsMany listOf(
+            observadoCerrado(), observadoCerrado(), observadoCerrado(),
+            observadoCerrado().copy(estado = "FINALIZADO"), traslado("RECHAZADO", "RECHAZADO")
+        )
+        coEvery { api.corregirTraslado(any(), any()) } throws HttpException(Response.error<Any>(409, "".toResponseBody(null)))
+        coEvery { api.obtenerTraslado("t-1") } returns remoto("RECHAZADO")
+        val repo = TrasladoRepository(trasladoDao, peajeDao, api, testDispatcher)
+
+        val vm = CierreTrasladoViewModel(
+            trasladoId = "t-1", odometroInicial = 100.0, distanciaOficialKm = 30.0,
+            propiedadVehiculo = PropiedadVehiculo.EMPRESA, rendimientoKmL = 12.0,
+            trasladoDao = trasladoDao, peajeDao = peajeDao, trasladoRepo = repo
+        )
+        vm.cerrarTraslado()
+
+        assertTrue(vm.uiState.value.avisoConflicto!!.contains("RECHAZADO"))
+        assertTrue(!vm.uiState.value.trasladoCerradoExitoso)
+        vm.confirmarAvisoConflicto()
+        assertTrue(vm.uiState.value.trasladoCerradoExitoso)
+    }
 }

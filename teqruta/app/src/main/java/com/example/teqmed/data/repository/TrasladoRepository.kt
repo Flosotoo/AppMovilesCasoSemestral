@@ -10,6 +10,7 @@ import com.example.teqmed.data.sync.ResultadoEnvio
 import com.example.teqmed.data.sync.enviarTrasladoAlServidor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /**
@@ -54,7 +55,20 @@ class TrasladoRepository(
      * - Si falta el tecnico, vehiculo o destino en Room (FK), ese traslado se omite.
      * Devuelve cuantos traslados se guardaron.
      */
-    suspend fun sincronizarDesdeRemoto(): Int = withContext(ioDispatcher) {
+    suspend fun sincronizarDesdeRemoto(): Int {
+        // Al abrir la app la piden MainActivity y el sincronizador casi a la vez: si ya hay una
+        // descarga en curso no se repite (cada una baja todos los traslados con sus fotos)
+        if (!descargando.tryLock()) return 0
+        return try {
+            descargarTraslados()
+        } finally {
+            descargando.unlock()
+        }
+    }
+
+    private val descargando = Mutex()
+
+    private suspend fun descargarTraslados(): Int = withContext(ioDispatcher) {
         val remotos = runCatching { api.listarTraslados() }.getOrNull() ?: return@withContext 0
         var guardados = 0
         for (dto in remotos) {

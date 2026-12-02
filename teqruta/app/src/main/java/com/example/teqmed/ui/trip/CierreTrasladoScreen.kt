@@ -144,6 +144,17 @@ fun CierreTrasladoScreen(
         }
     }
 
+    state.avisoConflicto?.let { mensaje ->
+        AlertDialog(
+            onDismissRequest = viewModel::confirmarAvisoConflicto,
+            title = { Text("Corrección no aplicada") },
+            text = { Text(mensaje) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmarAvisoConflicto) { Text("Entendido") }
+            }
+        )
+    }
+
     if (mostrarDialogoPermisoCamara) {
         AlertDialog(
             onDismissRequest = { mostrarDialogoPermisoCamara = false },
