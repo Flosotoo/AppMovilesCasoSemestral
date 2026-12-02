@@ -34,7 +34,8 @@ class UsuarioRepository(
         val ahora = System.currentTimeMillis()
         val conHora = usuario.copy(actualizadoEn = ahora)
         val remoto = try {
-            api.crearUsuario(conHora.toDto().copy(id = null))
+            // Con red se manda sin hora (0): el servidor usa la suya
+            api.crearUsuario(conHora.toDto().copy(id = null, actualizadoEn = SIN_HORA))
         } catch (e: IOException) {
             null // sin conexion
         }
@@ -95,22 +96,41 @@ class UsuarioRepository(
         val actual = usuarioDao.obtenerPorId(id) ?: return@withContext false
         val pendiente = actual.copy(activo = activo, actualizadoEn = System.currentTimeMillis(), pendienteSync = true)
         usuarioDao.actualizar(pendiente)
-        enviarUsuario(pendiente)
+        enviarUsuario(pendiente, horaTelefono = false)
+    }
+
+    /** Quita del telefono una cuenta creada sin conexion que el servidor rechazo. */
+    suspend fun descartarCuentaRechazada(id: Long) = withContext(ioDispatcher) {
+        if (id < 0) usuarioDao.eliminarPorId(id)
     }
 
     /**
-     * Envia una cuenta pendiente. Devuelve true si el servidor la recibio.
+     * Envia una cuenta pendiente. Devuelve true si ya no queda nada por reintentar.
      * - id negativo: se creo sin conexion; se crea en el servidor y se cambia al id real.
-     * - id normal: solo se envia el estado activo/inactivo con la hora del telefono
-     *   (no la cuenta completa, para no pisar datos que el usuario cambio en su equipo).
+     *   Si el servidor responde 409:
+     *     * misma cuenta (mismo RUT y correo): el envio anterior llego pero se corto la respuesta,
+     *       se usa ese id;
+     *     * otra persona con ese RUT o correo: se marca rechazada con el motivo para que el
+     *       administrador la vea y la descarte (no se mezcla con la cuenta existente).
+     * - id normal: solo se envia el estado activo/inactivo (no la cuenta completa, para no pisar
+     *   datos que el usuario cambio en su equipo).
+     * horaTelefono: solo los cambios guardados sin conexion viajan con la hora del telefono.
      */
-    private suspend fun enviarUsuario(u: UsuarioEntity): Boolean = runCatching {
+    private suspend fun enviarUsuario(u: UsuarioEntity, horaTelefono: Boolean): Boolean = runCatching {
+        val hora = if (horaTelefono) u.actualizadoEn else SIN_HORA
         if (u.id < 0) {
             val idServidor = try {
-                api.crearUsuario(u.toDto().copy(id = null)).id
+                api.crearUsuario(u.toDto().copy(id = null, actualizadoEn = hora)).id
             } catch (e: HttpException) {
-                // 409: ya existe (por ejemplo, el envio anterior llego pero se corto la respuesta)
-                if (e.code() == 409) api.listarUsuarios().firstOrNull { it.email.equals(u.email, true) }?.id else throw e
+                if (e.code() != 409) throw e
+                val mismaCuenta = api.listarUsuarios().firstOrNull {
+                    it.email.equals(u.email, ignoreCase = true) && it.rut == u.rut
+                }
+                if (mismaCuenta == null) {
+                    usuarioDao.marcarRechazado(u.id, MOTIVO_DUPLICADO)
+                    return true
+                }
+                mismaCuenta.id
             } ?: return false
             if (usuarioDao.obtenerPorId(idServidor) != null) {
                 usuarioDao.eliminarPorId(u.id)
@@ -118,7 +138,7 @@ class UsuarioRepository(
                 usuarioDao.cambiarIdTemporal(u.id, idServidor)
             }
         } else {
-            api.cambiarEstado(u.id, EstadoRequestDto(u.activo, u.actualizadoEn))
+            api.cambiarEstado(u.id, EstadoRequestDto(u.activo, hora))
             usuarioDao.marcarSincronizado(u.id, u.actualizadoEn)
         }
         true
@@ -127,7 +147,7 @@ class UsuarioRepository(
     /** Envia las cuentas guardadas sin conexion. Devuelve cuantas llegaron al servidor. */
     suspend fun enviarPendientes(): Int = withContext(ioDispatcher) {
         runCatching { usuarioDao.obtenerPendientesSync() }.getOrDefault(emptyList())
-            .count { enviarUsuario(it) }
+            .count { enviarUsuario(it, horaTelefono = true) }
     }
 
     suspend fun sincronizarDesdeRemoto() = withContext(ioDispatcher) {
@@ -138,13 +158,20 @@ class UsuarioRepository(
                 ?: usuarioDao.obtenerPorRut(entidad.rut)
                 ?: if (entidad.id > 0L) usuarioDao.obtenerPorId(entidad.id) else null
             if (existente != null) {
-                // Con un cambio local aun no enviado se respeta la version del telefono
-                if (existente.pendienteSync) continue
+                // Con un cambio local aun no enviado, o una cuenta temporal creada sin conexion
+                // (id negativo, enviada o rechazada), se respeta la version del telefono
+                if (existente.pendienteSync || existente.id < 0) continue
                 // El servidor no envia la clave: se conserva la que ya estaba en el telefono
                 usuarioDao.actualizar(entidad.copy(id = existente.id, hashClave = existente.hashClave))
             } else {
                 runCatching { usuarioDao.insertar(entidad) }
             }
         }
+    }
+
+    companion object {
+        /** 0 = "usa la hora del servidor" (cambio hecho con red). */
+        const val SIN_HORA = 0L
+        const val MOTIVO_DUPLICADO = "El servidor rechazó la cuenta: el RUT o el correo ya están registrados."
     }
 }

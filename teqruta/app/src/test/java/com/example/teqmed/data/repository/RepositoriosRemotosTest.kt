@@ -89,6 +89,34 @@ class RepositoriosRemotosTest {
     }
 
     @Test
+    fun usuarioRepository_cuentaOfflineConRutOCorreoDeOtraPersona_quedaRechazadaSinMezclarse() = runTest {
+        val dao = mockk<UsuarioDao>(relaxed = true)
+        val api = mockk<UsuariosApiService>()
+        val repo = UsuarioRepository(dao, api, testDispatcher)
+        val temporal = UsuarioEntity(-600L, "12345678-5", "Luis Nuevo", "luis@teqmed.cl", "clave1", 3L, actualizadoEn = 600L, pendienteSync = true)
+        coEvery { dao.obtenerPendientesSync() } returns listOf(temporal)
+        coEvery { api.crearUsuario(any()) } throws retrofit2.HttpException(Response.error<Any>(409, "".toResponseBody(null)))
+        // En el servidor el correo es de OTRA persona (otro RUT)
+        coEvery { api.listarUsuarios() } returns listOf(UsuarioDto(id = 9L, rut = "99999999-9", nombre = "Luis Antiguo", email = "luis@teqmed.cl", rolId = 3L))
+
+        repo.enviarPendientes()
+
+        coVerify { dao.marcarRechazado(-600L, UsuarioRepository.MOTIVO_DUPLICADO) }
+        coVerify(exactly = 0) { dao.cambiarIdTemporal(any(), any()) }
+        coVerify(exactly = 0) { dao.eliminarPorId(any()) }
+
+        // Misma cuenta (mismo RUT y correo): el envio anterior llego, se usa ese id
+        coEvery { api.listarUsuarios() } returns listOf(UsuarioDto(id = 44L, rut = "12345678-5", nombre = "Luis Nuevo", email = "luis@teqmed.cl", rolId = 3L))
+        coEvery { dao.obtenerPorId(44L) } returns null
+        repo.enviarPendientes()
+        coVerify { dao.cambiarIdTemporal(-600L, 44L) }
+
+        // El administrador descarta la cuenta rechazada
+        repo.descartarCuentaRechazada(-600L)
+        coVerify { dao.eliminarPorId(-600L) }
+    }
+
+    @Test
     fun usuarioRepository_alVolverLaRedEnviaLaCuentaYCambiaElIdTemporal() = runTest {
         val dao = mockk<UsuarioDao>(relaxed = true)
         val api = mockk<UsuariosApiService>()
@@ -167,7 +195,8 @@ class RepositoriosRemotosTest {
         val editado = d.copy(id = 15L, distanciaOficialKm = 9.0)
         repo.editarDestino(editado)
         coVerify { destinoDao.actualizar(match { it.id == 15L && it.distanciaOficialKm == 9.0 && it.pendienteSync }) }
-        coVerify { api.editarDestino(15L, any()) }
+        // Con red se envia sin hora (0): el servidor usa la suya, asi un reloj desfasado no lo descarta
+        coVerify { api.editarDestino(15L, match { it.actualizadoEn == 0L }) }
         coVerify { destinoDao.marcarSincronizado(15L, any()) }
 
         // Upsert no destructivo: si ya existe en Room usa actualizar, no reemplaza borrando FKs

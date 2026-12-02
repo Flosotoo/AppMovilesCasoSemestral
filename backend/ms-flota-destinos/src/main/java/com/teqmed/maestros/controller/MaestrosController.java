@@ -31,9 +31,24 @@ public class MaestrosController {
     public record EstadoRequest(boolean activo, Long actualizadoEn) {}
     public record ParametroRequest(double valor, String fuenteReferencia, Long fechaActualizacion) {}
 
-    /** Usa la hora del telefono; si no viene, la del servidor. */
+    /**
+     * La app solo manda la hora del telefono (mayor que 0) en cambios que se guardaron sin
+     * conexion. Un cambio hecho con red llega con 0 y usa la hora del servidor, asi un reloj
+     * desfasado en el telefono no hace que se descarte.
+     */
+    static boolean traeHoraTelefono(Long horaTelefono) {
+        return horaTelefono != null && horaTelefono > 0;
+    }
+
+    /** Hora a guardar: la del telefono si vino (nunca en el futuro), si no la del servidor. */
     static long horaDelCambio(Long horaTelefono) {
-        return (horaTelefono != null && horaTelefono > 0) ? horaTelefono : System.currentTimeMillis();
+        long ahora = System.currentTimeMillis();
+        return traeHoraTelefono(horaTelefono) ? Math.min(horaTelefono, ahora) : ahora;
+    }
+
+    /** Solo un cambio guardado sin conexion puede llegar atrasado respecto de lo que ya hay. */
+    static boolean esCambioAtrasado(Long horaTelefono, long horaGuardada) {
+        return traeHoraTelefono(horaTelefono) && horaTelefono < horaGuardada;
     }
 
     // --- Vehiculos ---
@@ -43,10 +58,11 @@ public class MaestrosController {
     @PostMapping("/vehiculos")
     public ResponseEntity<Vehiculo> crearVehiculo(@RequestBody Vehiculo v) {
         v.setPatente(v.getPatente().trim().toUpperCase());
-        v.setActualizadoEn(horaDelCambio(v.getActualizadoEn()));
+        long horaEnviada = v.getActualizadoEn();
+        v.setActualizadoEn(horaDelCambio(horaEnviada));
         // Si ya existe con un cambio mas nuevo, no se pisa
         var existente = vehRepo.findById(v.getPatente());
-        if (existente.isPresent() && existente.get().getActualizadoEn() > v.getActualizadoEn()) {
+        if (existente.isPresent() && esCambioAtrasado(horaEnviada, existente.get().getActualizadoEn())) {
             return ResponseEntity.ok(existente.get());
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(vehRepo.save(v));
@@ -58,7 +74,7 @@ public class MaestrosController {
         long hora = horaDelCambio(datos.getActualizadoEn());
         return vehRepo.findById(pat).map(ex -> {
             // Un cambio mas viejo (guardado sin conexion) no pisa uno mas nuevo
-            if (hora < ex.getActualizadoEn()) return ResponseEntity.ok(ex);
+            if (esCambioAtrasado(datos.getActualizadoEn(), ex.getActualizadoEn())) return ResponseEntity.ok(ex);
             ex.setMarca(datos.getMarca());
             ex.setModelo(datos.getModelo());
             ex.setPropiedad(datos.getPropiedad());
@@ -74,7 +90,7 @@ public class MaestrosController {
     public ResponseEntity<Vehiculo> cambiarEstadoVehiculo(@PathVariable String patente, @RequestBody EstadoRequest req) {
         long hora = horaDelCambio(req.actualizadoEn());
         return vehRepo.findById(patente.trim().toUpperCase()).map(ex -> {
-            if (hora < ex.getActualizadoEn()) return ResponseEntity.ok(ex);
+            if (esCambioAtrasado(req.actualizadoEn(), ex.getActualizadoEn())) return ResponseEntity.ok(ex);
             ex.setActivo(req.activo());
             ex.setActualizadoEn(hora);
             return ResponseEntity.ok(vehRepo.save(ex));
@@ -98,7 +114,7 @@ public class MaestrosController {
     public ResponseEntity<Destino> editarDestino(@PathVariable Long id, @RequestBody Destino datos) {
         long hora = horaDelCambio(datos.getActualizadoEn());
         return destRepo.findById(id).map(ex -> {
-            if (hora < ex.getActualizadoEn()) return ResponseEntity.ok(ex);
+            if (esCambioAtrasado(datos.getActualizadoEn(), ex.getActualizadoEn())) return ResponseEntity.ok(ex);
             ex.setNombreInstitucion(datos.getNombreInstitucion());
             ex.setNombreCliente(datos.getNombreCliente());
             ex.setTipoRecinto(datos.getTipoRecinto());
@@ -115,7 +131,7 @@ public class MaestrosController {
     public ResponseEntity<Destino> cambiarEstadoDestino(@PathVariable Long id, @RequestBody EstadoRequest req) {
         long hora = horaDelCambio(req.actualizadoEn());
         return destRepo.findById(id).map(ex -> {
-            if (hora < ex.getActualizadoEn()) return ResponseEntity.ok(ex);
+            if (esCambioAtrasado(req.actualizadoEn(), ex.getActualizadoEn())) return ResponseEntity.ok(ex);
             ex.setActivo(req.activo());
             ex.setActualizadoEn(hora);
             return ResponseEntity.ok(destRepo.save(ex));
@@ -132,7 +148,7 @@ public class MaestrosController {
     public ResponseEntity<ParametroSistema> actualizarParametro(@PathVariable String tipo, @RequestBody ParametroRequest req) {
         long hora = horaDelCambio(req.fechaActualizacion());
         var existente = paramRepo.findByTipo(tipo);
-        if (existente.isPresent() && hora < existente.get().getFechaActualizacion()) {
+        if (existente.isPresent() && esCambioAtrasado(req.fechaActualizacion(), existente.get().getFechaActualizacion())) {
             return ResponseEntity.ok(existente.get());
         }
         ParametroSistema p = existente.orElseGet(() -> new ParametroSistema(tipo, req.valor(), req.fuenteReferencia()));

@@ -20,8 +20,11 @@ import retrofit2.HttpException
  *
  * Todo cambio se guarda primero en Room con la hora del telefono y pendienteSync = true.
  * Luego se intenta enviar; si no hay conexion queda pendiente y [enviarPendientes] lo manda
- * cuando vuelve la red (lo llama el SincronizadorTraslados). El servidor usa esa hora para
- * no pisar un cambio mas nuevo con uno mas viejo.
+ * cuando vuelve la red (lo llama el SincronizadorTraslados).
+ *
+ * Hora del cambio: el envio inmediato (con red) manda 0 y el servidor usa su propia hora, asi
+ * un reloj desfasado en el telefono no hace que se descarte. Solo lo que se guardo sin conexion
+ * viaja con la hora del telefono, para no pisar un cambio mas nuevo hecho mientras tanto.
  */
 class MaestroRepository(
     private val destinoDao: DestinoDao,
@@ -38,7 +41,7 @@ class MaestroRepository(
     suspend fun crearDestino(destino: DestinoEntity): Long = withContext(ioDispatcher) {
         val ahora = System.currentTimeMillis()
         val conHora = destino.copy(actualizadoEn = ahora)
-        val remoto = runCatching { api.crearDestino(conHora.toDto().copy(id = null)) }.getOrNull()
+        val remoto = runCatching { api.crearDestino(conHora.toDto().copy(id = null, actualizadoEn = SIN_HORA)) }.getOrNull()
         if (remoto?.id != null) {
             destinoDao.insertar(conHora.copy(id = remoto.id, pendienteSync = false))
         } else {
@@ -49,7 +52,7 @@ class MaestroRepository(
     suspend fun editarDestino(destino: DestinoEntity) = withContext(ioDispatcher) {
         val pendiente = destino.copy(actualizadoEn = System.currentTimeMillis(), pendienteSync = true)
         destinoDao.actualizar(pendiente)
-        enviarDestino(pendiente)
+        enviarDestino(pendiente, horaTelefono = false)
     }
 
     suspend fun cambiarEstadoDestino(id: Long, activo: Boolean) = withContext(ioDispatcher) {
@@ -58,10 +61,11 @@ class MaestroRepository(
     }
 
     /** Envia un destino pendiente. Devuelve true si el servidor lo recibio. */
-    private suspend fun enviarDestino(d: DestinoEntity): Boolean = runCatching {
+    private suspend fun enviarDestino(d: DestinoEntity, horaTelefono: Boolean): Boolean = runCatching {
+        val dto = d.toDto().copy(actualizadoEn = if (horaTelefono) d.actualizadoEn else SIN_HORA)
         if (d.id < 0) {
             // Creado sin conexion: se crea en el servidor y se reemplaza el id temporal
-            val remoto = api.crearDestino(d.toDto().copy(id = null))
+            val remoto = api.crearDestino(dto.copy(id = null))
             val idServidor = remoto.id ?: return false
             if (destinoDao.obtenerPorId(idServidor) != null) {
                 destinoDao.eliminarPorId(d.id) // ya llego por la descarga: se quita la copia temporal
@@ -69,7 +73,7 @@ class MaestroRepository(
                 destinoDao.cambiarIdTemporal(d.id, idServidor)
             }
         } else {
-            api.editarDestino(d.id, d.toDto())
+            api.editarDestino(d.id, dto)
             destinoDao.marcarSincronizado(d.id, d.actualizadoEn)
         }
         true
@@ -79,13 +83,13 @@ class MaestroRepository(
     suspend fun crearVehiculo(vehiculo: VehiculoEntity) = withContext(ioDispatcher) {
         val pendiente = vehiculo.copy(actualizadoEn = System.currentTimeMillis(), pendienteSync = true)
         vehiculoDao.insertar(pendiente)
-        enviarVehiculo(pendiente)
+        enviarVehiculo(pendiente, horaTelefono = false)
     }
 
     suspend fun editarVehiculo(vehiculo: VehiculoEntity) = withContext(ioDispatcher) {
         val pendiente = vehiculo.copy(actualizadoEn = System.currentTimeMillis(), pendienteSync = true)
         vehiculoDao.actualizar(pendiente)
-        enviarVehiculo(pendiente)
+        enviarVehiculo(pendiente, horaTelefono = false)
     }
 
     suspend fun cambiarEstadoVehiculo(patente: String, activo: Boolean) = withContext(ioDispatcher) {
@@ -94,11 +98,12 @@ class MaestroRepository(
     }
 
     /** La patente es la llave: se intenta editar y, si el servidor aun no lo tiene (404), se crea. */
-    private suspend fun enviarVehiculo(v: VehiculoEntity): Boolean = runCatching {
+    private suspend fun enviarVehiculo(v: VehiculoEntity, horaTelefono: Boolean): Boolean = runCatching {
+        val dto = v.toDto().copy(actualizadoEn = if (horaTelefono) v.actualizadoEn else SIN_HORA)
         try {
-            api.editarVehiculo(v.patente, v.toDto())
+            api.editarVehiculo(v.patente, dto)
         } catch (e: HttpException) {
-            if (e.code() == 404) api.crearVehiculo(v.toDto()) else throw e
+            if (e.code() == 404) api.crearVehiculo(dto) else throw e
         }
         vehiculoDao.marcarSincronizado(v.patente, v.actualizadoEn)
         true
@@ -111,11 +116,12 @@ class MaestroRepository(
         val pendiente = existente?.copy(valor = valor, fuenteReferencia = fuente, fechaActualizacion = ahora, pendienteSync = true)
             ?: ParametroSistemaEntity(tipo = tipo, valor = valor, fuenteReferencia = fuente, fechaActualizacion = ahora, pendienteSync = true)
         if (existente != null) parametroDao.actualizar(pendiente) else parametroDao.insertar(pendiente)
-        enviarParametro(pendiente)
+        enviarParametro(pendiente, horaTelefono = false)
     }
 
-    private suspend fun enviarParametro(p: ParametroSistemaEntity): Boolean = runCatching {
-        api.actualizarParametro(p.tipo, ParametroRequestDto(p.valor, p.fuenteReferencia, p.fechaActualizacion))
+    private suspend fun enviarParametro(p: ParametroSistemaEntity, horaTelefono: Boolean): Boolean = runCatching {
+        val hora = if (horaTelefono) p.fechaActualizacion else SIN_HORA
+        api.actualizarParametro(p.tipo, ParametroRequestDto(p.valor, p.fuenteReferencia, hora))
         parametroDao.marcarSincronizado(p.tipo, p.fechaActualizacion)
         true
     }.getOrDefault(false)
@@ -124,11 +130,11 @@ class MaestroRepository(
     suspend fun enviarPendientes(): Int = withContext(ioDispatcher) {
         var enviados = 0
         runCatching { destinoDao.obtenerPendientesSync() }.getOrDefault(emptyList())
-            .forEach { if (enviarDestino(it)) enviados++ }
+            .forEach { if (enviarDestino(it, horaTelefono = true)) enviados++ }
         runCatching { vehiculoDao.obtenerPendientesSync() }.getOrDefault(emptyList())
-            .forEach { if (enviarVehiculo(it)) enviados++ }
+            .forEach { if (enviarVehiculo(it, horaTelefono = true)) enviados++ }
         runCatching { parametroDao.obtenerPendientesSync() }.getOrDefault(emptyList())
-            .forEach { if (enviarParametro(it)) enviados++ }
+            .forEach { if (enviarParametro(it, horaTelefono = true)) enviados++ }
         enviados
     }
 
@@ -162,5 +168,10 @@ class MaestroRepository(
                 )
             }
         }
+    }
+
+    companion object {
+        /** 0 = "usa la hora del servidor" (cambio hecho con red). */
+        const val SIN_HORA = 0L
     }
 }

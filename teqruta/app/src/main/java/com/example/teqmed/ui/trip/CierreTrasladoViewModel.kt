@@ -45,6 +45,29 @@ class CierreTrasladoViewModel(
     )
     val uiState: StateFlow<CierreTrasladoUiState> = _uiState.asStateFlow()
 
+    init {
+        // Carga las tolerancias de desviacion configuradas para que la alerta en pantalla
+        // use las mismas que el calculo al guardar
+        viewModelScope.launch {
+            val (pct, km) = leerUmbrales()
+            _uiState.update { actual ->
+                val conUmbrales = actual.copy(umbralPct = pct, umbralKm = km)
+                if (actual.odometroFinal.isNotBlank()) conUmbrales.validar() else conUmbrales
+            }
+        }
+    }
+
+    /** Umbrales de Tarifas; si faltan (o no son validos) se usan los valores por defecto. */
+    private suspend fun leerUmbrales(): Pair<Double, Double> {
+        val pct = runCatching {
+            parametroDao?.obtenerPorTipo(TipoParametro.UMBRAL_DESVIACION_PORCENTAJE.name)?.valor
+        }.getOrNull()?.takeIf { it > 0 } ?: com.example.teqmed.domain.model.Desviacion.UMBRAL_PCT_DEFECTO
+        val km = runCatching {
+            parametroDao?.obtenerPorTipo(TipoParametro.UMBRAL_DESVIACION_KM_ABSOLUTO.name)?.valor
+        }.getOrNull()?.takeIf { it > 0 } ?: com.example.teqmed.domain.model.Desviacion.UMBRAL_KM_ABSOLUTO
+        return pct to km
+    }
+
     fun onOdometroFinalChange(valor: String) {
         _uiState.update { it.copy(odometroFinal = valor).validar() }
     }
@@ -122,13 +145,7 @@ class CierreTrasladoViewModel(
                     return@launch
                 }
 
-                val umbralPct = parametroDao?.obtenerPorTipo(
-                    TipoParametro.UMBRAL_DESVIACION_PORCENTAJE.name
-                )?.valor ?: com.example.teqmed.domain.model.Desviacion.UMBRAL_PCT_DEFECTO
-
-                val umbralKm = parametroDao?.obtenerPorTipo(
-                    TipoParametro.UMBRAL_DESVIACION_KM_ABSOLUTO.name
-                )?.valor ?: com.example.teqmed.domain.model.Desviacion.UMBRAL_KM_ABSOLUTO
+                val (umbralPct, umbralKm) = leerUmbrales()
 
                 // 2. Entrada al motor de cálculo algorítmico unificado (RN02)
                 val solicitud = SolicitudCalculo(

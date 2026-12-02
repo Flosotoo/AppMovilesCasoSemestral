@@ -122,6 +122,15 @@ class UsuariosAdminViewModel(
         }
     }
 
+    /** Quita una cuenta creada sin conexion que el servidor rechazo por RUT o correo repetido. */
+    fun descartarCuentaRechazada(id: Long) {
+        if (id >= 0) return
+        viewModelScope.launch {
+            if (usuarioRepo != null) usuarioRepo.descartarCuentaRechazada(id)
+            else usuarioDao.eliminarPorId(id)
+        }
+    }
+
     fun guardarNuevoUsuario() {
         val formValidado = _uiState.value.formulario.validar()
         _uiState.update { it.copy(formulario = formValidado) }

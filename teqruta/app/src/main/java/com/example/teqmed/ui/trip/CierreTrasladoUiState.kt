@@ -1,6 +1,7 @@
 package com.example.teqmed.ui.trip
 
 import com.example.teqmed.domain.calculo.DetectorDesviacion
+import com.example.teqmed.domain.model.Desviacion
 import com.example.teqmed.domain.model.ItemPeaje
 import com.example.teqmed.domain.model.SentidoTraslado
 import com.example.teqmed.domain.validator.ValidadorTraslado
@@ -16,6 +17,9 @@ data class CierreTrasladoUiState(
     val odometroFinalError: String? = null,
     val sentido: SentidoTraslado = SentidoTraslado.IDA,
     val distanciaOficialKm: Double = 0.0,
+    // Tolerancias configuradas por el administrador (Tarifas); se cargan al abrir la pantalla
+    val umbralPct: Double = Desviacion.UMBRAL_PCT_DEFECTO,
+    val umbralKm: Double = Desviacion.UMBRAL_KM_ABSOLUTO,
 
     // Feedback de desvío en tiempo real (HU20 -> RF-11)
     val alertaDesvio: String? = null,
@@ -53,16 +57,21 @@ data class CierreTrasladoUiState(
         val odoNum = odometroFinal.toDoubleOrNull()
         if (resOdo.esValido && odoNum != null && odoNum > odometroInicial && distanciaOficialKm > 0) {
             val distDeclarada = odoNum - odometroInicial
+            // Mismos umbrales que usa el calculo al guardar, para que la alerta no contradiga el resultado
             val desv = DetectorDesviacion.evaluar(
                 declarada = distDeclarada,
-                oficial = distanciaOficialKm
+                oficial = distanciaOficialKm,
+                umbralPorcentaje = umbralPct,
+                umbralKmAbsoluto = umbralKm
             )
-            val pctStr = String.format(Locale.US, "%.1f", desv.porcentajeConSigno)
+            // %+.1f pone el signo correcto: +12.3 o -5.0
+            val pctStr = String.format(Locale.US, "%+.1f", desv.porcentajeConSigno)
+            val tolerancia = String.format(Locale.US, "%.0f%% o %.0f km", umbralPct, umbralKm)
             if (desv.superaUmbral) {
-                alerta = "Alerta de Desvío (+$pctStr%) - El kilometraje declarado supera el umbral permitido del 10%. Pasará a revisión de jefatura"
+                alerta = "Alerta de Desvío ($pctStr%) - El kilometraje declarado supera la tolerancia permitida ($tolerancia). Pasará a revisión de jefatura"
                 supera = true
             } else {
-                alerta = "Kilometraje dentro del rango esperado (+$pctStr%)"
+                alerta = "Kilometraje dentro del rango esperado ($pctStr%)"
                 supera = false
             }
         }

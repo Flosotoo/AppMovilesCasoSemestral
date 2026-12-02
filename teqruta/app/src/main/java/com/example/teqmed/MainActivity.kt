@@ -112,6 +112,12 @@ class MainActivity : ComponentActivity() {
                     // al detectar red (tambien al abrir la app). Llamarlo dos veces duplicaba el POST.
                     launch(Dispatchers.IO) {
                         runCatching { usuarioRepo.sincronizarDesdeRemoto() }
+                        // La sesion guardada no vuelve a pasar por el login: si el administrador
+                        // desactivo la cuenta (dato recien bajado del servidor), se cierra aqui.
+                        sessionManager.sesionActiva.value?.let { sesion ->
+                            val cuenta = runCatching { db.usuarioDao().obtenerPorId(sesion.id) }.getOrNull()
+                            if (cuenta != null && !cuenta.activo) sessionManager.cerrarSesion()
+                        }
                         runCatching { maestroRepo.sincronizarDesdeRemoto() }
                         // Despues de usuarios y maestros, porque los traslados dependen de ellos (FK)
                         runCatching { trasladoRepo.sincronizarDesdeRemoto() }

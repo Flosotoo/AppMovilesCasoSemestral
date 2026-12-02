@@ -29,8 +29,24 @@ public class UsuarioController {
     /** actualizadoEn: hora del cambio en el telefono (puede llegar tarde si estaba sin conexion). */
     public record EstadoRequest(boolean activo, Long actualizadoEn) {}
 
+    /**
+     * La app solo manda la hora del telefono (mayor que 0) en cambios que se guardaron sin
+     * conexion. Un cambio hecho con red llega con 0 y usa la hora del servidor, asi un reloj
+     * desfasado en el telefono no hace que se descarte.
+     */
+    static boolean traeHoraTelefono(Long horaTelefono) {
+        return horaTelefono != null && horaTelefono > 0;
+    }
+
+    /** Hora a guardar: la del telefono si vino (nunca en el futuro), si no la del servidor. */
     static long horaDelCambio(Long horaTelefono) {
-        return (horaTelefono != null && horaTelefono > 0) ? horaTelefono : System.currentTimeMillis();
+        long ahora = System.currentTimeMillis();
+        return traeHoraTelefono(horaTelefono) ? Math.min(horaTelefono, ahora) : ahora;
+    }
+
+    /** Solo un cambio guardado sin conexion puede llegar atrasado respecto de lo que ya hay. */
+    static boolean esCambioAtrasado(Long horaTelefono, long horaGuardada) {
+        return traeHoraTelefono(horaTelefono) && horaTelefono < horaGuardada;
     }
     public record LoginResponse(Long id, String rut, String nombre, String email, Long rolId, String rolCodigo, boolean consentimientoUbicacion) {}
 
@@ -113,7 +129,7 @@ public class UsuarioController {
         long hora = horaDelCambio(req.actualizadoEn());
         return usuarioRepo.findById(id).map(existente -> {
             // Un cambio mas viejo (guardado sin conexion) no pisa uno mas nuevo
-            if (hora < existente.getActualizadoEn()) return ResponseEntity.ok(UsuarioResponse.desde(existente));
+            if (esCambioAtrasado(req.actualizadoEn(), existente.getActualizadoEn())) return ResponseEntity.ok(UsuarioResponse.desde(existente));
             existente.setActivo(req.activo());
             existente.setActualizadoEn(hora);
             return ResponseEntity.ok(UsuarioResponse.desde(usuarioRepo.save(existente)));

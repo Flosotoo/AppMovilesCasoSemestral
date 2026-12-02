@@ -96,6 +96,10 @@ interface UsuarioDao {
     @Query("DELETE FROM usuarios WHERE id = :id")
     suspend fun eliminarPorId(id: Long)
 
+    /** El servidor rechazo la cuenta creada sin conexion: se deja de reintentar y se guarda el motivo. */
+    @Query("UPDATE usuarios SET pendiente_sync = 0, error_sync = :motivo WHERE id = :id")
+    suspend fun marcarRechazado(id: Long, motivo: String)
+
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contar(): Int
 }
@@ -232,14 +236,14 @@ interface TrasladoDao {
 
     @Query("""
         SELECT * FROM traslados 
-        WHERE timestamp_inicio >= :desde AND timestamp_inicio <= :hasta AND estado IN ('FINALIZADO', 'VALIDADO', 'OBSERVADO', 'RECHAZADO')
+        WHERE timestamp_inicio >= :desde AND timestamp_inicio <= :hasta AND estado IN ('FINALIZADO', 'VALIDADO', 'OBSERVADO')
         ORDER BY timestamp_inicio DESC
     """)
     suspend fun obtenerParaReportes(desde: Long, hasta: Long): List<TrasladoEntity>
 
     @Query("""
         SELECT * FROM traslados 
-        WHERE timestamp_inicio >= :desde AND timestamp_inicio <= :hasta AND estado IN ('FINALIZADO', 'VALIDADO', 'OBSERVADO', 'RECHAZADO')
+        WHERE timestamp_inicio >= :desde AND timestamp_inicio <= :hasta AND estado IN ('FINALIZADO', 'VALIDADO', 'OBSERVADO')
         ORDER BY timestamp_inicio DESC
     """)
     fun observarParaReportes(desde: Long, hasta: Long): Flow<List<TrasladoEntity>>

@@ -89,7 +89,10 @@ data class UsuarioEntity(
     val actualizadoEn: Long = System.currentTimeMillis(),
     // true = cambio guardado sin conexion que aun no llega al servidor
     @ColumnInfo(name = "pendiente_sync", defaultValue = "0")
-    val pendienteSync: Boolean = false
+    val pendienteSync: Boolean = false,
+    // Motivo si el servidor rechazo una cuenta creada sin conexion (RUT o correo repetido)
+    @ColumnInfo(name = "error_sync")
+    val errorSync: String? = null
 )
 
 //Flota mixta de vehículos.

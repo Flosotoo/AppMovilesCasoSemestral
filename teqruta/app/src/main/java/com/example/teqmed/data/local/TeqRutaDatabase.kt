@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
         TrasladoEntity::class,
         PeajeEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Conversores::class)
@@ -59,6 +59,13 @@ abstract class TeqRutaDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 3: motivo de rechazo de una cuenta creada sin conexion (RUT o correo repetido). */
+        val MIGRACION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE usuarios ADD COLUMN error_sync TEXT")
+            }
+        }
+
         fun getDatabase(context: Context): TeqRutaDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -66,7 +73,7 @@ abstract class TeqRutaDatabase : RoomDatabase() {
                     TeqRutaDatabase::class.java,
                     "teqruta_local.db"
                 )
-                    .addMigrations(MIGRACION_1_2)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

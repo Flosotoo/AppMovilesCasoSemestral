@@ -127,16 +127,37 @@ fun UsuariosAdminScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
+                                // Estado de envio de cambios hechos sin conexion
+                                if (usuario.errorSync != null) {
+                                    Text(
+                                        text = usuario.errorSync,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else if (usuario.pendienteSync) {
+                                    Text(
+                                        text = "Pendiente de envío (sin conexión)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
                             }
                         }
 
-                        // Switch de baja lógica (HU06 / RF-35)
-                        Switch(
-                            checked = usuario.activo,
-                            onCheckedChange = { nuevoEstado ->
-                                viewModel.cambiarEstadoActivo(usuario.id, nuevoEstado)
+                        if (usuario.errorSync != null) {
+                            // Cuenta que nunca llego al servidor: solo se puede descartar
+                            OutlinedButton(onClick = { viewModel.descartarCuentaRechazada(usuario.id) }) {
+                                Text("Descartar")
                             }
-                        )
+                        } else {
+                            // Switch de baja lógica (HU06 / RF-35)
+                            Switch(
+                                checked = usuario.activo,
+                                onCheckedChange = { nuevoEstado ->
+                                    viewModel.cambiarEstadoActivo(usuario.id, nuevoEstado)
+                                }
+                            )
+                        }
                     }
                 }
             }
