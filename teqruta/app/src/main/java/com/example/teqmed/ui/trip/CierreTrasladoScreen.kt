@@ -209,10 +209,34 @@ fun CierreTrasladoScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Finalizar Traslado en Terreno",
+                text = if (state.esCorreccion) "Corregir Traslado Observado" else "Finalizar Traslado en Terreno",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
+
+            // Correccion: muestra lo que pidio el jefe
+            if (state.esCorreccion) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Observación de jefatura:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = state.comentarioObservacion?.ifBlank { null } ?: "Sin comentario",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Corrige los datos y guarda: el traslado vuelve a la bandeja del jefe.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
 
             // Tarjeta de Odómetro
             Card(
@@ -527,7 +551,10 @@ fun CierreTrasladoScreen(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
-                    Text("Finalizar y Guardar Traslado", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (state.esCorreccion) "Guardar Corrección y Reenviar" else "Finalizar y Guardar Traslado",
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
             }
         }

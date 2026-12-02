@@ -283,6 +283,9 @@ data class PeajeEntity(
     @ColumnInfo(name = "foto_uri")
     val fotoUri: String,
     @ColumnInfo(name = "timestamp_foto")
-    val timestampFoto: Long = System.currentTimeMillis()
+    val timestampFoto: Long = System.currentTimeMillis(),
+    // Foto comprimida (JPEG en Base64): viaja al servidor para que el jefe la vea en su telefono
+    @ColumnInfo(name = "foto_base64")
+    val fotoBase64: String? = null
 )
 

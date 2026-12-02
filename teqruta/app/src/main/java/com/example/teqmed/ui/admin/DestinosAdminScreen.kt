@@ -121,6 +121,13 @@ fun DestinosAdminScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
+                                if (destino.pendienteSync) {
+                                    Text(
+                                        text = "Pendiente de envío (sin conexión)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
                             }
                         }
 

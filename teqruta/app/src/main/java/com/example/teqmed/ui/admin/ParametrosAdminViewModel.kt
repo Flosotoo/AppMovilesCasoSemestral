@@ -143,32 +143,33 @@ class ParametrosAdminViewModel(
                 val pct = actual.umbralPct.trim().toDouble()
                 val km = actual.umbralKm.trim().toDouble()
 
-                actualizarOInsertarParametro(
+                var enviados = 0
+                enviados += actualizarOInsertarParametro(
                     TipoParametro.PRECIO_COMBUSTIBLE_LITRO_CNE.name,
                     precio,
                     "Ajuste Manual Administrador"
                 )
-                actualizarOInsertarParametro(
+                enviados += actualizarOInsertarParametro(
                     TipoParametro.PRECIO_LITRO_GASOLINA_95.name,
                     actual.precioLitro95.trim().toDouble(),
                     "Ajuste Manual Administrador"
                 )
-                actualizarOInsertarParametro(
+                enviados += actualizarOInsertarParametro(
                     TipoParametro.PRECIO_LITRO_GASOLINA_97.name,
                     actual.precioLitro97.trim().toDouble(),
                     "Ajuste Manual Administrador"
                 )
-                actualizarOInsertarParametro(
+                enviados += actualizarOInsertarParametro(
                     TipoParametro.PRECIO_LITRO_DIESEL.name,
                     actual.precioLitroDiesel.trim().toDouble(),
                     "Ajuste Manual Administrador"
                 )
-                actualizarOInsertarParametro(
+                enviados += actualizarOInsertarParametro(
                     TipoParametro.UMBRAL_DESVIACION_PORCENTAJE.name,
                     pct,
                     "Norma Operacional TEQMED SpA"
                 )
-                actualizarOInsertarParametro(
+                enviados += actualizarOInsertarParametro(
                     TipoParametro.UMBRAL_DESVIACION_KM_ABSOLUTO.name,
                     km,
                     "Norma Operacional TEQMED SpA"
@@ -178,7 +179,10 @@ class ParametrosAdminViewModel(
                     it.copy(
                         cargando = false,
                         fuentePrecio = "Ajuste Manual Administrador",
-                        mensajeExito = "Parámetros actualizados exitosamente. Se aplicarán a los nuevos traslados."
+                        mensajeExito = if (enviados == 6)
+                            "Parámetros actualizados exitosamente. Se aplicarán a los nuevos traslados."
+                        else
+                            "Parámetros guardados en el teléfono. Sin conexión con el servidor: se enviarán automáticamente al volver la red."
                     )
                 }
             } catch (e: Exception) {
@@ -267,10 +271,10 @@ class ParametrosAdminViewModel(
         }
     }
 
-    private suspend fun actualizarOInsertarParametro(tipo: String, valor: Double, fuente: String) {
+    /** Devuelve 1 si el cambio llego al servidor (o no hay servidor configurado) y 0 si quedo pendiente. */
+    private suspend fun actualizarOInsertarParametro(tipo: String, valor: Double, fuente: String): Int {
         if (maestroRepo != null) {
-            maestroRepo.actualizarParametro(tipo, valor, fuente)
-            return
+            return if (maestroRepo.actualizarParametro(tipo, valor, fuente)) 1 else 0
         }
         val existente = parametroDao.obtenerPorTipo(tipo)
         if (existente != null) {
@@ -291,5 +295,6 @@ class ParametrosAdminViewModel(
                 )
             )
         }
+        return 1
     }
 }

@@ -68,7 +68,8 @@ class ReportesGerenciaViewModel(
                 cal.timeInMillis
             }
             "Últimos 7 días" -> {
-                cal.add(Calendar.DAY_OF_YEAR, -7)
+                // Hoy mas los 6 dias anteriores = 7 dias (antes restaba 7 y quedaban 8)
+                cal.add(Calendar.DAY_OF_YEAR, -6)
                 cal.set(Calendar.HOUR_OF_DAY, 0)
                 cal.set(Calendar.MINUTE, 0)
                 cal.set(Calendar.SECOND, 0)

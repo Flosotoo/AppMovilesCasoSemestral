@@ -126,5 +126,24 @@ public class TrasladoController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
+    /**
+     * Correccion del tecnico sobre un traslado OBSERVADO por el jefe: reemplaza los datos
+     * (odometro, peajes, costo) y lo devuelve a FINALIZADO para que el jefe lo vuelva a revisar.
+     * Se conserva la observacion anterior como historial.
+     * - 409 si el traslado no esta OBSERVADO (por ejemplo, el jefe ya lo valido o rechazo).
+     */
+    @PutMapping("/{id}/correccion")
+    @Transactional
+    public ResponseEntity<Traslado> corregir(@PathVariable String id, @RequestBody Traslado corregido) {
+        return trasladoRepo.findById(id).map(existente -> {
+            if (!"OBSERVADO".equals(existente.getEstado())) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).<Traslado>build();
+            }
+            existente.copiarCamposDesde(corregido);
+            existente.setEstado("FINALIZADO");
+            return ResponseEntity.ok(trasladoRepo.save(existente));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
     // Sin DELETE: los traslados son registro auditable y no se borran
 }

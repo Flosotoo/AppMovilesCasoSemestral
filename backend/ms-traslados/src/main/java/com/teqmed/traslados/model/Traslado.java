@@ -78,6 +78,7 @@ public class Traslado {
         if (nuevos != null) {
             for (Peaje p : nuevos) {
                 Peaje copia = new Peaje(p.getMonto(), p.getFotoUri(), p.getTimestampFoto());
+                copia.setFotoBase64(p.getFotoBase64());
                 copia.setTraslado(this);
                 this.peajes.add(copia);
             }

@@ -199,4 +199,48 @@ class TrasladoControllerTest {
                         .content("{\"jefeResolucionId\":3,\"decisionResolucion\":\"VALIDADO\",\"comentarioResolucion\":\"Ok tarde\",\"timestampResolucion\":1000}"))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    @Order(3)
+    void correccionDeTrasladoObservadoVuelveAFinalizadoYGuardaFoto() throws Exception {
+        String uuid = "99999999-3333-3333-4444-555555555555";
+        String finalizadoJson = """
+                {
+                  "id": "99999999-3333-3333-4444-555555555555",
+                  "tecnicoId": 3,
+                  "vehiculoPatente": "KJTR45",
+                  "destinoId": 1,
+                  "timestampInicio": 1700000000000,
+                  "odometroInicial": 500.0,
+                  "odometroFinal": 530.0,
+                  "estado": "FINALIZADO",
+                  "peajes": [{"monto": 1500, "fotoUri": "content://x", "fotoBase64": "QUJD"}]
+                }
+                """;
+        mockMvc.perform(post("/api/traslados")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(finalizadoJson))
+                .andExpect(status().isOk());
+
+        // Solo se corrige un traslado OBSERVADO
+        mockMvc.perform(put("/api/traslados/" + uuid + "/correccion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(finalizadoJson))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/api/traslados/" + uuid + "/resolucion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jefeResolucionId\":2,\"decisionResolucion\":\"OBSERVADO\",\"comentarioResolucion\":\"Revisar odometro\"}"))
+                .andExpect(status().isOk());
+
+        // El tecnico corrige: vuelve a FINALIZADO y conserva la observacion como historial
+        mockMvc.perform(put("/api/traslados/" + uuid + "/correccion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(finalizadoJson.replace("530.0", "528.0")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado", is("FINALIZADO")))
+                .andExpect(jsonPath("$.odometroFinal", is(528.0)))
+                .andExpect(jsonPath("$.comentarioResolucion", is("Revisar odometro")))
+                .andExpect(jsonPath("$.peajes[0].fotoBase64", is("QUJD")));
+    }
 }

@@ -508,6 +508,22 @@ fun TecnicoHomeScreen(
                                                             style = MaterialTheme.typography.bodySmall
                                                         )
                                                     }
+                                                    // Observado: el tecnico puede corregirlo y reenviarlo al jefe
+                                                    if (item.estado == "OBSERVADO") {
+                                                        Spacer(modifier = Modifier.height(6.dp))
+                                                        Button(
+                                                            onClick = { onFinalizarTraslado(item) },
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Text("Corregir y Reenviar")
+                                                        }
+                                                    } else if (item.estado == "FINALIZADO" && decision == "OBSERVADO") {
+                                                        Text(
+                                                            text = "Corregido: esperando nueva revisión del jefe",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
