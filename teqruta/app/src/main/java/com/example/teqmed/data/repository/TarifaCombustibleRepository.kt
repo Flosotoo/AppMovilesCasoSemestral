@@ -12,12 +12,13 @@ class TarifaCombustibleRepository(
 ) {
     companion object {
         const val TIPO_PARAMETRO_CNE = "PRECIO_COMBUSTIBLE_LITRO_CNE"
+        const val FUENTE_SERVIDOR = "Servidor TeqMed (referencia CNE, CLP/L)"
     }
 
     /**
-     * Resuelve el precio por litro vigente de combustible aplicando arquitectura
-     * Offline-First limpia de 2 niveles (sin constantes quemadas en código duro):
-     * 1. Nivel 1 (Online): Consulta HTTP en tiempo real a la fuente CNE.
+     * Resuelve el precio por litro vigente, siempre en pesos chilenos (CLP/L),
+     * aplicando arquitectura Offline-First de 2 niveles:
+     * 1. Nivel 1 (Online): Consulta el precio registrado en ms-flota-destinos.
      *    Si responde exitosamente, actualiza SQLite Room sin duplicar registros.
      *    Si el Administrador configuró un ajuste manual (HU36), respeta el valor de Room.
      * 2. Nivel 2 (Fallback Room SQLite): Si no hay conexión o falla la red, lee de
@@ -35,7 +36,7 @@ class TarifaCombustibleRepository(
             )
         }
 
-        // Nivel 1: Consulta Online CNE
+        // Nivel 1: Consulta online del precio en CLP registrado en el servidor
         val onlineResult = runCatching { clienteCne.consultarPrecioOnline() }
         if (onlineResult.isSuccess) {
             val precio = onlineResult.getOrThrow()
@@ -43,7 +44,7 @@ class TarifaCombustibleRepository(
                 parametroDao.actualizar(
                     cacheRoom.copy(
                         valor = precio,
-                        fuenteReferencia = "CNE Online (Energía Abierta)",
+                        fuenteReferencia = FUENTE_SERVIDOR,
                         fechaActualizacion = System.currentTimeMillis()
                     )
                 )
@@ -52,7 +53,7 @@ class TarifaCombustibleRepository(
                     ParametroSistemaEntity(
                         tipo = TIPO_PARAMETRO_CNE,
                         valor = precio,
-                        fuenteReferencia = "CNE Online (Energía Abierta)",
+                        fuenteReferencia = FUENTE_SERVIDOR,
                         fechaActualizacion = System.currentTimeMillis()
                     )
                 )
@@ -73,7 +74,7 @@ class TarifaCombustibleRepository(
     }
 
     /**
-     * Fuerza la sincronización explícita con el endpoint online CNE (HU19).
+     * Fuerza la sincronización explícita del precio en CLP con el servidor (HU19).
      */
     suspend fun sincronizarConCneOnline(): ResultadoTarifa {
         val precio = clienteCne.consultarPrecioOnline()
@@ -82,7 +83,7 @@ class TarifaCombustibleRepository(
             parametroDao.actualizar(
                 cacheRoom.copy(
                     valor = precio,
-                    fuenteReferencia = "CNE Online (Energía Abierta)",
+                    fuenteReferencia = FUENTE_SERVIDOR,
                     fechaActualizacion = System.currentTimeMillis()
                 )
             )
@@ -91,7 +92,7 @@ class TarifaCombustibleRepository(
                 ParametroSistemaEntity(
                     tipo = TIPO_PARAMETRO_CNE,
                     valor = precio,
-                    fuenteReferencia = "CNE Online (Energía Abierta)",
+                    fuenteReferencia = FUENTE_SERVIDOR,
                     fechaActualizacion = System.currentTimeMillis()
                 )
             )

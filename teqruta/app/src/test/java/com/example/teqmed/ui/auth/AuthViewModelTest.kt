@@ -6,6 +6,8 @@ import com.example.teqmed.data.local.RolPermisoDao
 import com.example.teqmed.data.local.SessionManager
 import com.example.teqmed.data.local.UsuarioDao
 import com.example.teqmed.data.local.UsuarioEntity
+import com.example.teqmed.data.repository.ResultadoLoginRemoto
+import com.example.teqmed.data.repository.UsuarioRepository
 import com.example.teqmed.domain.model.CodigoRol
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -94,5 +96,39 @@ class AuthViewModelTest {
         vm.onClaveChange("123456")
         vm.iniciarSesion()
         assertNotNull(vm.uiState.value.errorGeneral)
+    }
+
+    @Test
+    fun loginRemotoMandaSobreRoomYSinRedUsaRoom() = runTest {
+        val usuarioDao = mockk<UsuarioDao>()
+        val rolDao = mockk<RolDao>()
+        val rolPermisoDao = mockk<RolPermisoDao>()
+        val sessionManager = mockk<SessionManager>(relaxed = true)
+        val repo = mockk<UsuarioRepository>()
+
+        val user = UsuarioEntity(1L, "33333333-3", "Juan", "tecnico@teqmed.cl", "tecnico123", 3L, activo = true)
+        coEvery { usuarioDao.autenticar("tecnico@teqmed.cl", "tecnico123") } returns user
+        coEvery { rolDao.obtenerPorId(3L) } returns RolEntity(3L, "TECNICO", "Técnico")
+        coEvery { rolPermisoDao.obtenerCodigosPermisosDeRol(3L) } returns emptyList()
+
+        val vm = AuthViewModel(usuarioDao, rolDao, rolPermisoDao, sessionManager, repo)
+        vm.onEmailChange("tecnico@teqmed.cl")
+        vm.onClaveChange("tecnico123")
+
+        // El servidor rechaza la clave: no entra aunque Room la tenga guardada
+        coEvery { repo.loginRemoto(any(), any()) } returns ResultadoLoginRemoto.CREDENCIALES_INVALIDAS
+        vm.iniciarSesion()
+        assertNull(vm.uiState.value.usuarioAutenticado)
+        assertEquals("Correo o contraseña incorrectos", vm.uiState.value.errorGeneral)
+
+        // Cuenta desactivada en el servidor
+        coEvery { repo.loginRemoto(any(), any()) } returns ResultadoLoginRemoto.CUENTA_INACTIVA
+        vm.iniciarSesion()
+        assertNull(vm.uiState.value.usuarioAutenticado)
+
+        // Sin red: se valida contra Room (modo offline en terreno)
+        coEvery { repo.loginRemoto(any(), any()) } returns ResultadoLoginRemoto.SIN_CONEXION
+        vm.iniciarSesion()
+        assertNotNull(vm.uiState.value.usuarioAutenticado)
     }
 }

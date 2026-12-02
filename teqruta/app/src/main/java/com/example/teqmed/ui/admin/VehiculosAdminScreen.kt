@@ -1,5 +1,6 @@
 package com.example.teqmed.ui.admin
 
+import com.example.teqmed.domain.model.TipoCombustible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -203,6 +204,20 @@ fun VehiculosAdminScreen(
                             onClick = { viewModel.onFormPropiedadChange("PARTICULAR") },
                             label = { Text("Particular") }
                         )
+                    }
+
+                    // Antes no habia selector y todo vehiculo nuevo quedaba como DIESEL
+                    Text("Combustible:", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TipoCombustible.entries.forEach { tipo ->
+                            FilterChip(
+                                selected = form.tipoCombustible == tipo.name,
+                                onClick = { viewModel.onFormCombustibleChange(tipo.name) },
+                                label = {
+                                    Text(if (tipo == TipoCombustible.DIESEL) "Diésel" else tipo.name.removePrefix("GASOLINA_"))
+                                }
+                            )
+                        }
                     }
 
                     OutlinedTextField(

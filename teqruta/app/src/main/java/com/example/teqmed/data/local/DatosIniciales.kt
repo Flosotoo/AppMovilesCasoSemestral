@@ -136,7 +136,7 @@ object DatosIniciales {
                 marca = "Hyundai",
                 modelo = "Accent 1.4",
                 propiedad = "PARTICULAR",
-                tipoCombustible = "BENZINA_95",
+                tipoCombustible = "GASOLINA_95",
                 rendimientoKmL = 14.5,
                 activo = true
             )
@@ -245,7 +245,7 @@ object DatosIniciales {
         db.parametroSistemaDao().insertar(
             ParametroSistemaEntity(
                 tipo = "PRECIO_COMBUSTIBLE_LITRO_CNE",
-                valor = 1240.0, // $/L referencial base CNE
+                valor = 1240.0, // pesos chilenos por litro (CLP/L), referencia CNE
                 fuenteReferencia = "Comisión Nacional de Energía (CNE / Energía Abierta)"
             )
         )

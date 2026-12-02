@@ -23,7 +23,7 @@ public class DataSeeder {
         return args -> {
             if (vehRepo.count() == 0) {
                 vehRepo.save(new Vehiculo("KJTR45", "Toyota", "Hilux 2.4", "EMPRESA", "DIESEL", 12.0, true));
-                vehRepo.save(new Vehiculo("BBDD12", "Hyundai", "Accent 1.4", "PARTICULAR", "BENZINA_95", 14.5, true));
+                vehRepo.save(new Vehiculo("BBDD12", "Hyundai", "Accent 1.4", "PARTICULAR", "GASOLINA_95", 14.5, true));
                 vehRepo.save(new Vehiculo("LLPP89", "Peugeot", "Partner HDI", "EMPRESA", "DIESEL", 15.0, true));
             }
             if (destRepo.count() == 0) {

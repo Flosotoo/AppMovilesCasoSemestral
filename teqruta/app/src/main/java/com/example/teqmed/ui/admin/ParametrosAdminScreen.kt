@@ -121,18 +121,18 @@ fun ParametrosAdminScreen(
                     fontWeight = FontWeight.SemiBold
                 )
 
-                // Campo Precio por Litro CNE
+                // Campo Precio por Litro en pesos chilenos (referencia CNE)
                 OutlinedTextField(
                     value = state.precioLitro,
                     onValueChange = viewModel::onPrecioLitroChange,
-                    label = { Text("Precio por Litro CNE ($/L)") },
+                    label = { Text("Precio por litro (CLP/L)") },
                     placeholder = { Text("1240") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = state.precioLitroError != null,
                     supportingText = {
                         state.precioLitroError?.let {
                             Text(text = it, color = MaterialTheme.colorScheme.error)
-                        } ?: Text("Tarifa de referencia oficial para el cálculo de consumo")
+                        } ?: Text("Pesos chilenos por litro, según referencia CNE (bencinaenlinea.cl)")
                     },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -266,7 +266,7 @@ fun ParametrosAdminScreen(
         ) {
             Icon(Icons.Default.CloudSync, contentDescription = null)
             Spacer(modifier = Modifier.size(8.dp))
-            Text("Sincronizar con CNE en línea")
+            Text("Sincronizar precio con el servidor")
         }
 
         // Tarjeta de API Externa via Retrofit (open.er-api.com - IE 3.1.4: sin interferir con Room ni MS)
@@ -285,7 +285,7 @@ fun ParametrosAdminScreen(
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Text(
-                    text = "Fuente: open.er-api.com · Referencia de divisas (no altera Room ni microservicios)",
+                    text = "Fuente: open.er-api.com · Solo informativo, no se usa en el cálculo de costos",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )

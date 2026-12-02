@@ -15,6 +15,7 @@ import com.example.teqmed.data.remote.MaestrosApiService
 import com.example.teqmed.data.remote.TrasladosApiService
 import com.example.teqmed.data.remote.UsuariosApiService
 import com.example.teqmed.data.remote.dto.DestinoDto
+import com.example.teqmed.data.remote.dto.LoginResponseDto
 import com.example.teqmed.data.remote.dto.TrasladoRemotoDto
 import com.example.teqmed.data.remote.dto.UsuarioDto
 import com.example.teqmed.data.remote.dto.VehiculoDto
@@ -35,6 +36,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.Response
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,6 +86,33 @@ class RepositoriosRemotosTest {
         val resultado = runCatching { repo.crearUsuario(nuevo.copy(rut = "87654321-4", email = "otro@teqmed.cl")) }
         assertTrue(resultado.exceptionOrNull() is IOException)
         coVerify(exactly = 0) { dao.insertar(match { it.email == "otro@teqmed.cl" }) }
+    }
+
+    @Test
+    fun usuarioRepository_loginRemotoActualizaRoomYTraduceCodigosHttp() = runTest {
+        val dao = mockk<UsuarioDao>(relaxed = true)
+        val api = mockk<UsuariosApiService>()
+        val repo = UsuarioRepository(dao, api, testDispatcher)
+        val local = UsuarioEntity(3L, "33333333-3", "Juan", "tecnico@teqmed.cl", "claveVieja", 3L)
+        coEvery { dao.obtenerPorEmail("tecnico@teqmed.cl") } returns local
+
+        // 200: la clave validada por el servidor queda en Room para el modo offline
+        coEvery { api.login(any()) } returns Response.success(
+            LoginResponseDto(3L, "33333333-3", "Juan", "tecnico@teqmed.cl", 3L, "TECNICO", false)
+        )
+        assertEquals(ResultadoLoginRemoto.OK, repo.loginRemoto("tecnico@teqmed.cl", "tecnico123"))
+        coVerify { dao.actualizar(match { it.id == 3L && it.hashClave == "tecnico123" }) }
+
+        // 401 y 403
+        coEvery { api.login(any()) } returns Response.error(401, "".toResponseBody(null))
+        assertEquals(ResultadoLoginRemoto.CREDENCIALES_INVALIDAS, repo.loginRemoto("tecnico@teqmed.cl", "mala"))
+        coEvery { api.login(any()) } returns Response.error(403, "".toResponseBody(null))
+        assertEquals(ResultadoLoginRemoto.CUENTA_INACTIVA, repo.loginRemoto("tecnico@teqmed.cl", "tecnico123"))
+        coVerify { dao.cambiarEstado(3L, false, any()) }
+
+        // Sin red
+        coEvery { api.login(any()) } throws IOException("ms-usuarios offline")
+        assertEquals(ResultadoLoginRemoto.SIN_CONEXION, repo.loginRemoto("tecnico@teqmed.cl", "tecnico123"))
     }
 
     @Test
@@ -209,7 +239,7 @@ class RepositoriosRemotosTest {
         val pDao = mockk<ParametroSistemaDao>(relaxed = true)
         val mApi = mockk<MaestrosApiService>(relaxed = true)
         val mRepo = MaestroRepository(dDao, vDao, pDao, mApi, testDispatcher)
-        val v = VehiculoEntity("BBCC11", "Kia", "Rio", "PARTICULAR", "BENZINA_95", 14.0)
+        val v = VehiculoEntity("BBCC11", "Kia", "Rio", "PARTICULAR", "GASOLINA_95", 14.0)
         mRepo.crearVehiculo(v)
         mRepo.editarVehiculo(v.copy(modelo = "Rio 5"))
         mRepo.cambiarEstadoVehiculo("BBCC11", false)

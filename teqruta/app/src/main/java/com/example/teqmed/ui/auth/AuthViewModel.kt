@@ -7,6 +7,8 @@ import com.example.teqmed.data.local.RolPermisoDao
 import com.example.teqmed.data.local.SessionManager
 import com.example.teqmed.data.local.UsuarioDao
 import com.example.teqmed.data.local.UsuarioSesion
+import com.example.teqmed.data.repository.ResultadoLoginRemoto
+import com.example.teqmed.data.repository.UsuarioRepository
 import com.example.teqmed.domain.model.CodigoRol
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +24,8 @@ class AuthViewModel(
     private val usuarioDao: UsuarioDao,
     private val rolDao: RolDao,
     private val rolPermisoDao: RolPermisoDao,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val usuarioRepo: UsuarioRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -52,7 +55,23 @@ class AuthViewModel(
                 val emailTrim = validado.email.trim()
                 val claveTrim = validado.clave.trim()
 
-                // Consulta de autenticación directa y estricta en Room SQLite
+                // 1. Primero se valida en ms-usuarios. Si responde, el servidor manda.
+                when (usuarioRepo?.loginRemoto(emailTrim, claveTrim)) {
+                    ResultadoLoginRemoto.CREDENCIALES_INVALIDAS -> {
+                        _uiState.update { it.copy(cargando = false, errorGeneral = "Correo o contraseña incorrectos") }
+                        return@launch
+                    }
+                    ResultadoLoginRemoto.CUENTA_INACTIVA -> {
+                        _uiState.update {
+                            it.copy(cargando = false, errorGeneral = "Esta cuenta ha sido desactivada. Contacte a la administración.")
+                        }
+                        return@launch
+                    }
+                    // OK: Room ya quedo actualizado. SIN_CONEXION o sin repo: modo offline con Room.
+                    else -> Unit
+                }
+
+                // 2. Datos de la cuenta desde Room (tambien sirve de login offline en terreno)
                 val usuario = usuarioDao.autenticar(emailTrim, claveTrim)
 
                 if (usuario == null) {

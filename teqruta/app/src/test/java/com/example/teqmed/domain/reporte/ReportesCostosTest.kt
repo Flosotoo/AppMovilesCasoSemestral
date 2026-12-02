@@ -82,8 +82,8 @@ class ReportesCostosTest {
         val periodo = FiltroPeriodo(1000L, 5000L)
         val vehiculos = mapOf(
             "ABCD12" to VehiculoEntity(patente = "ABCD12", marca = "Toyota", modelo = "Yaris", propiedad = "EMPRESA", tipoCombustible = "DIESEL", rendimientoKmL = 14.0),
-            "XYZW34" to VehiculoEntity(patente = "XYZW34", marca = "Chevrolet", modelo = "Sail", propiedad = "EMPRESA", tipoCombustible = "BENZINA_95", rendimientoKmL = 15.0),
-            "ZZ9999" to VehiculoEntity(patente = "ZZ9999", marca = "Nissan", modelo = "Versa", propiedad = "EMPRESA", tipoCombustible = "BENZINA_93", rendimientoKmL = 16.0)
+            "XYZW34" to VehiculoEntity(patente = "XYZW34", marca = "Chevrolet", modelo = "Sail", propiedad = "EMPRESA", tipoCombustible = "GASOLINA_95", rendimientoKmL = 15.0),
+            "ZZ9999" to VehiculoEntity(patente = "ZZ9999", marca = "Nissan", modelo = "Versa", propiedad = "EMPRESA", tipoCombustible = "GASOLINA_93", rendimientoKmL = 16.0)
         )
 
         val traslados = listOf(

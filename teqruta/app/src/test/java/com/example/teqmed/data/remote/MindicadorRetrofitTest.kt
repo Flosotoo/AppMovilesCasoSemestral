@@ -1,6 +1,7 @@
 package com.example.teqmed.data.remote
 
 import com.example.teqmed.data.local.ParametroSistemaDao
+import com.example.teqmed.data.remote.dto.ParametroDto
 import com.example.teqmed.data.repository.TarifaCombustibleRepository
 import com.example.teqmed.ui.admin.ParametrosAdminViewModel
 import io.mockk.coEvery
@@ -31,30 +32,33 @@ class MindicadorRetrofitTest {
     fun tearDown() { Dispatchers.resetMain() }
 
     @Test
-    fun clienteRetrofitCalculaPrecioCombustibleDesdeDolarClp() = runTest {
-        val service = mockk<TipoCambioRetrofitService>()
-        coEvery { service.consultarTiposDeCambio() } returns ExchangeRateResponseDto(
-            result = "success",
-            timeLastUpdateUtc = "Sat, 28 Nov 2026 00:02:31 +0000",
-            rates = mapOf("CLP" to 1040.0, "EUR" to 0.91, "BRL" to 5.5)
+    fun clienteServidorDevuelvePrecioEnClpSinUsarElDolar() = runTest {
+        val api = mockk<MaestrosApiService>()
+        coEvery { api.listarParametros() } returns listOf(
+            ParametroDto(tipo = "UMBRAL_DESVIACION_PORCENTAJE", valor = 10.0),
+            ParametroDto(tipo = "PRECIO_COMBUSTIBLE_LITRO_CNE", valor = 1285.0, fuenteReferencia = "Ajuste Manual Administrador")
         )
 
-        val cliente = ClienteTarifaCneRetrofit(service)
-        val precio = cliente.consultarPrecioOnline()
+        val precio = ClienteTarifaServidor(api).consultarPrecioOnline()
 
-        assertEquals(1040.0 * 1.3, precio, 0.01)
+        // El precio llega tal cual en pesos chilenos por litro
+        assertEquals(1285.0, precio, 0.01)
     }
 
     @Test(expected = IOException::class)
-    fun clienteRetrofitLanzaIOExceptionSiTasaClpNoExiste() = runTest {
-        val service = mockk<TipoCambioRetrofitService>()
-        coEvery { service.consultarTiposDeCambio() } returns ExchangeRateResponseDto(
-            result = "success",
-            rates = emptyMap()
-        )
+    fun clienteServidorLanzaIOExceptionSiNoHayPrecio() = runTest {
+        val api = mockk<MaestrosApiService>()
+        coEvery { api.listarParametros() } returns emptyList()
 
-        val cliente = ClienteTarifaCneRetrofit(service)
-        cliente.consultarPrecioOnline()
+        ClienteTarifaServidor(api).consultarPrecioOnline()
+    }
+
+    @Test(expected = IOException::class)
+    fun clienteServidorLanzaIOExceptionSinConexion() = runTest {
+        val api = mockk<MaestrosApiService>()
+        coEvery { api.listarParametros() } throws IOException("ms-flota-destinos offline")
+
+        ClienteTarifaServidor(api).consultarPrecioOnline()
     }
 
     @Test

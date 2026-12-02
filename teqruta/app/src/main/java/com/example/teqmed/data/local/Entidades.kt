@@ -98,7 +98,7 @@ data class VehiculoEntity(
     val modelo: String,
     val propiedad: String, // EMPRESA, PARTICULAR
     @ColumnInfo(name = "tipo_combustible")
-    val tipoCombustible: String, // BENZINA_93, BENZINA_95, DIESEL
+    val tipoCombustible: String, // Nombre de TipoCombustible: GASOLINA_93, GASOLINA_95, GASOLINA_97, DIESEL
     @ColumnInfo(name = "rendimiento_km_l")
     val rendimientoKmL: Double, // km/L
     val activo: Boolean = true,

@@ -149,15 +149,15 @@ class ParametrosAdminViewModel(
                     it.copy(
                         cargando = false,
                         precioLitro = resultado.precioLitro.toInt().toString(),
-                        fuentePrecio = "CNE Online (Energía Abierta)",
-                        mensajeExito = "Precio sincronizado exitosamente desde CNE en línea ($%,d CLP/L)".format(resultado.precioLitro.toInt())
+                        fuentePrecio = TarifaCombustibleRepository.FUENTE_SERVIDOR,
+                        mensajeExito = "Precio sincronizado con el servidor ($%,d CLP/L)".format(resultado.precioLitro.toInt())
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         cargando = false,
-                        errorGeneral = "No fue posible conectar con CNE en línea. Se mantiene la tarifa configurada localmente."
+                        errorGeneral = "No fue posible conectar con el servidor. Se mantiene la tarifa configurada localmente."
                     )
                 }
             }
@@ -167,6 +167,7 @@ class ParametrosAdminViewModel(
     /**
      * Consulta los tipos de cambio globales desde la API externa open.er-api.com via Retrofit
      * exponiendolos solo en UiState sin alterar Room ni los microservicios propios (IE 3.1.4).
+     * Es solo informativo: el precio del combustible se maneja en CLP y no depende del dolar.
      */
     fun consultarIndicadoresExternos() {
         val service = tipoCambioService ?: return

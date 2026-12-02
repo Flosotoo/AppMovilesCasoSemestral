@@ -46,7 +46,7 @@ import com.example.teqmed.data.local.SessionManager
 import com.example.teqmed.data.local.TeqRutaDatabase
 import com.example.teqmed.data.local.TrasladoEntity
 import com.example.teqmed.data.local.UsuarioSesion
-import com.example.teqmed.data.remote.ClienteTarifaCneRetrofit
+import com.example.teqmed.data.remote.ClienteTarifaServidor
 import com.example.teqmed.data.remote.RetrofitClient
 import com.example.teqmed.data.repository.MaestroRepository
 import com.example.teqmed.data.repository.TarifaCombustibleRepository
@@ -80,12 +80,14 @@ class MainActivity : ComponentActivity() {
 
         val db = TeqRutaDatabase.getDatabase(applicationContext)
         val sessionManager = SessionManager(applicationContext)
-        val tarifaRepo = TarifaCombustibleRepository(ClienteTarifaCneRetrofit(), db.parametroSistemaDao())
+        val tarifaRepo = TarifaCombustibleRepository(ClienteTarifaServidor(RetrofitClient.maestrosApi), db.parametroSistemaDao())
         val usuarioRepo = UsuarioRepository(db.usuarioDao(), RetrofitClient.usuariosApi)
         val maestroRepo = MaestroRepository(db.destinoDao(), db.vehiculoDao(), db.parametroSistemaDao(), RetrofitClient.maestrosApi)
         val trasladoRepo = TrasladoRepository(db.trasladoDao(), db.peajeDao(), RetrofitClient.trasladosApi)
         val networkMonitor = com.example.teqmed.util.LiveNetworkMonitor(applicationContext)
-        val sincronizador = com.example.teqmed.data.sync.SincronizadorTraslados(
+        // Al crearse queda observando la red: envia los traslados pendientes al abrir la app
+        // (si hay conexion) y cada vez que vuelve la red. Es el unico punto que los sincroniza.
+        com.example.teqmed.data.sync.SincronizadorTraslados(
             trasladoDao = db.trasladoDao(),
             networkMonitor = networkMonitor,
             coroutineScope = lifecycleScope,
@@ -100,11 +102,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     DatosIniciales.sembrar(db)
                     appInicializada = true
-                    // Sincronizacion remota inicial no bloqueante con los microservicios Spring Boot
+                    // Sincronizacion remota inicial no bloqueante con los microservicios Spring Boot.
+                    // Los traslados pendientes NO se envian aqui: el SincronizadorTraslados ya lo hace
+                    // al detectar red (tambien al abrir la app). Llamarlo dos veces duplicaba el POST.
                     launch(Dispatchers.IO) {
                         runCatching { usuarioRepo.sincronizarDesdeRemoto() }
                         runCatching { maestroRepo.sincronizarDesdeRemoto() }
-                        runCatching { sincronizador.sincronizarUnaVez() }
                     }
                 }
 
@@ -198,7 +201,8 @@ fun TeqRutaApp(
                 usuarioDao = db.usuarioDao(),
                 rolDao = db.rolDao(),
                 rolPermisoDao = db.rolPermisoDao(),
-                sessionManager = sessionManager
+                sessionManager = sessionManager,
+                usuarioRepo = usuarioRepo
             )
         }
         LoginScreen(
