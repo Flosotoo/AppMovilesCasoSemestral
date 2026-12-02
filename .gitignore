@@ -8,6 +8,7 @@
 **/build/
 local.properties
 **/local.properties
+teqruta/keystore.properties
 .idea/
 **/.idea/
 .kotlin/
@@ -27,11 +28,16 @@ captures/
 # --- Backend Spring Boot / Maven / H2 runtime (backend/) ---
 **/target/
 *.log
+backend/logs/
+services_pids.json
+backend/**/data/
 backend/**/data/*.mv.db
 backend/**/data/*.trace.db
 backend/**/data/*.lock.db
+*sync-conflict*
 
 # --- Sistema Operativo / Editores / Agentes ---
+scripts/__pycache__/
 .superpowers/
 .DS_Store
 Thumbs.db
