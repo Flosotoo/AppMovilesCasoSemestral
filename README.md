@@ -43,7 +43,6 @@ AppMovilesCasoSemestral/
 │   ├── app/src/main/               # Código fuente, network_security_config.xml y keepRules/rules.keep
 │   ├── app/src/test/               # Pruebas unitarias (JUnit 4 + MockK + Coroutines Test)
 │   ├── keystore/teqruta-release.jks# Llave de firma digital (RSA 2048)
-│   ├── keystore.properties         # Configuración de firma para Gradle
 │   └── apk/TeqRuta-release.apk     # Ejecutable APK Release firmado y verificado
 ├── backend/                        # 3 Microservicios Spring Boot 3.4.5 + Spring Data JPA + H2
 │   ├── ms-usuarios/                # Puerto 8081 · EP01 (Roles, Usuarios y Login)
@@ -51,6 +50,7 @@ AppMovilesCasoSemestral/
 │   └── ms-traslados/               # Puerto 8083 · EP02–EP06 (Traslados, Peajes y Resoluciones)
 ├── docs/
 │   └── TeqRuta_Backlog.xlsx        # Backlog oficial del producto (RF-01 a RF-38)
+├── scripts/                        # Orquestación local, despliegue ADB y suites E2E (Python 3)
 └── README.md
 ```
 
@@ -111,6 +111,23 @@ AppMovilesCasoSemestral/
 
 ## 6. Pasos para Ejecutar
 
+### 6.0 Puesta en Marcha y Verificación Automatizada (Recomendado)
+
+Desde la raíz del repositorio (`AppMovilesCasoSemestral/`):
+
+```bash
+# Levantar los 3 microservicios, desplegar el APK release en el emulador y verificar todo
+python3 scripts/arrancar_todo.py
+
+# Ejecutar suites de verificación real (contratos REST + H2 + emulador E2E)
+python3 scripts/4_pruebas_http_automaticas.py
+python3 scripts/5_pruebas_e2e_emulador.py
+
+# Detener microservicios o reiniciar semillas H2/Room
+python3 scripts/arrancar_todo.py --stop
+python3 scripts/1_reset_bases_datos.py --clear-app
+```
+
 ### 6.1 Levantar los 3 Microservicios (Java 17 + Maven)
 
 En tres terminales separadas desde `AppMovilesCasoSemestral/`:
@@ -160,7 +177,7 @@ cd teqruta
 
 - **APK Release firmado:** [`teqruta/apk/TeqRuta-release.apk`](teqruta/apk/TeqRuta-release.apk)
 - **Keystore generado:** [`teqruta/keystore/teqruta-release.jks`](teqruta/keystore/teqruta-release.jks) (alias `teqruta`, RSA 2048 bits, SHA256withRSA, validez 10.000 días)
-- **Configuración Gradle:** [`teqruta/app/build.gradle.kts`](teqruta/app/build.gradle.kts) (`signingConfigs.create("release")` leyendo [`teqruta/keystore.properties`](teqruta/keystore.properties)) y reglas R8 para Retrofit/Gson en [`teqruta/app/src/main/keepRules/rules.keep`](teqruta/app/src/main/keepRules/rules.keep).
+- **Configuración Gradle:** [`teqruta/app/build.gradle.kts`](teqruta/app/build.gradle.kts) (`signingConfigs.create("release")` leyendo un `teqruta/keystore.properties` local ignorado por Git; ver [`docs/guia_keystore.md`](docs/guia_keystore.md)) y reglas R8 para Retrofit/Gson en [`teqruta/app/src/main/keepRules/rules.keep`](teqruta/app/src/main/keepRules/rules.keep).
 
 ### Comandos utilizados para generar y verificar la firma
 
