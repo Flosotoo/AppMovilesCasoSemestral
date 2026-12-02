@@ -9,7 +9,9 @@ import com.example.teqmed.data.local.VehiculoEntity
 import com.google.gson.annotations.SerializedName
 
 data class EstadoRequestDto(
-    @SerializedName("activo") val activo: Boolean
+    @SerializedName("activo") val activo: Boolean,
+    // Hora en que se hizo el cambio en el telefono (puede ser antes de tener conexion)
+    @SerializedName("actualizadoEn") val actualizadoEn: Long = System.currentTimeMillis()
 )
 
 data class LoginRequestDto(
@@ -138,7 +140,8 @@ fun DestinoDto.toEntity(): DestinoEntity = DestinoEntity(
 
 data class ParametroRequestDto(
     @SerializedName("valor") val valor: Double,
-    @SerializedName("fuenteReferencia") val fuenteReferencia: String
+    @SerializedName("fuenteReferencia") val fuenteReferencia: String,
+    @SerializedName("fechaActualizacion") val fechaActualizacion: Long = System.currentTimeMillis()
 )
 
 data class ParametroDto(
@@ -199,7 +202,9 @@ data class TrasladoRemotoDto(
 data class ResolucionRequestDto(
     @SerializedName("jefeResolucionId") val jefeResolucionId: Long,
     @SerializedName("decisionResolucion") val decisionResolucion: String,
-    @SerializedName("comentarioResolucion") val comentarioResolucion: String
+    @SerializedName("comentarioResolucion") val comentarioResolucion: String,
+    // Hora en que el jefe resolvio en su telefono, aunque llegue despues al servidor
+    @SerializedName("timestampResolucion") val timestampResolucion: Long? = null
 )
 
 /** Traslado que viene del servidor: queda SINCRONIZADO porque ya esta en ms-traslados. */

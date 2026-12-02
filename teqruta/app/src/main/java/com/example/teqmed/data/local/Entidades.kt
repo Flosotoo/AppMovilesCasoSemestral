@@ -86,7 +86,10 @@ data class UsuarioEntity(
     @ColumnInfo(name = "consentimiento_ubicacion")
     val consentimientoUbicacion: Boolean = false,
     @ColumnInfo(name = "actualizado_en")
-    val actualizadoEn: Long = System.currentTimeMillis()
+    val actualizadoEn: Long = System.currentTimeMillis(),
+    // true = cambio guardado sin conexion que aun no llega al servidor
+    @ColumnInfo(name = "pendiente_sync", defaultValue = "0")
+    val pendienteSync: Boolean = false
 )
 
 //Flota mixta de vehículos.
@@ -103,7 +106,10 @@ data class VehiculoEntity(
     val rendimientoKmL: Double, // km/L
     val activo: Boolean = true,
     @ColumnInfo(name = "actualizado_en")
-    val actualizadoEn: Long = System.currentTimeMillis()
+    val actualizadoEn: Long = System.currentTimeMillis(),
+    // true = cambio guardado sin conexion que aun no llega al servidor
+    @ColumnInfo(name = "pendiente_sync", defaultValue = "0")
+    val pendienteSync: Boolean = false
 )
 
 //Recintos de salud con distancias oficiales tabuladas desde Concepción.
@@ -124,7 +130,10 @@ data class DestinoEntity(
     val montoPeajeEstandar: Int = 0,
     val activo: Boolean = true,
     @ColumnInfo(name = "actualizado_en")
-    val actualizadoEn: Long = System.currentTimeMillis()
+    val actualizadoEn: Long = System.currentTimeMillis(),
+    // true = cambio guardado sin conexion que aun no llega al servidor
+    @ColumnInfo(name = "pendiente_sync", defaultValue = "0")
+    val pendienteSync: Boolean = false
 )
 
 //Parámetros tarifarios vigentes.
@@ -137,7 +146,9 @@ data class ParametroSistemaEntity(
     @ColumnInfo(name = "fuente_referencia")
     val fuenteReferencia: String = "",
     @ColumnInfo(name = "fecha_actualizacion")
-    val fechaActualizacion: Long = System.currentTimeMillis()
+    val fechaActualizacion: Long = System.currentTimeMillis(),
+    @ColumnInfo(name = "pendiente_sync", defaultValue = "0")
+    val pendienteSync: Boolean = false
 )
 
 //Registro central de traslados en terreno.

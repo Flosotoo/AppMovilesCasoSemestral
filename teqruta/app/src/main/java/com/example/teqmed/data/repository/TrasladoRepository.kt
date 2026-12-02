@@ -5,9 +5,8 @@ import com.example.teqmed.data.local.PeajeEntity
 import com.example.teqmed.data.local.TrasladoDao
 import com.example.teqmed.data.local.TrasladoEntity
 import com.example.teqmed.data.remote.TrasladosApiService
-import com.example.teqmed.data.remote.dto.ResolucionRequestDto
 import com.example.teqmed.data.remote.dto.toEntity
-import com.example.teqmed.data.remote.dto.toRemoteDto
+import com.example.teqmed.data.sync.enviarTrasladoAlServidor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +22,7 @@ class TrasladoRepository(
 ) {
     suspend fun sincronizarTraslado(traslado: TrasladoEntity, peajes: List<PeajeEntity>? = null): Boolean = withContext(ioDispatcher) {
         val listaPeajes = peajes ?: peajeDao.obtenerPorTraslado(traslado.id)
-        val ok = runCatching { api.guardarTraslado(traslado.toRemoteDto(listaPeajes)) }.isSuccess
+        val ok = enviarTrasladoAlServidor(api, trasladoDao, traslado, listaPeajes)
         if (ok) {
             trasladoDao.marcarSincronizado(traslado.id)
         }
@@ -31,20 +30,14 @@ class TrasladoRepository(
     }
 
     /**
-     * Guarda la resolucion del jefe. Queda PENDIENTE_OFFLINE hasta que el servidor la confirme:
-     * si no hay red, el SincronizadorTraslados la reenvia cuando vuelva la conexion.
-     * (Antes el traslado seguia marcado SINCRONIZADO y la resolucion nunca llegaba al servidor.)
+     * Guarda la resolucion del jefe con la hora de su telefono. Queda PENDIENTE_OFFLINE hasta
+     * que el servidor la confirme: si no hay red, el SincronizadorTraslados la reenvia (por el
+     * mismo PATCH, con la hora original) cuando vuelve la conexion.
      */
     suspend fun resolverTraslado(traslado: TrasladoEntity) = withContext(ioDispatcher) {
         val pendiente = traslado.copy(estadoSincronizacion = "PENDIENTE_OFFLINE")
         trasladoDao.actualizar(pendiente)
-        val jefeId = pendiente.jefeResolucionId ?: return@withContext
-        val decision = pendiente.decisionResolucion ?: pendiente.estado
-        val comentario = pendiente.comentarioResolucion ?: ""
-        val ok = runCatching {
-            api.resolverTraslado(pendiente.id, ResolucionRequestDto(jefeId, decision, comentario))
-        }.isSuccess
-        if (ok) {
+        if (enviarTrasladoAlServidor(api, trasladoDao, pendiente, emptyList())) {
             trasladoDao.marcarSincronizado(pendiente.id)
         }
     }

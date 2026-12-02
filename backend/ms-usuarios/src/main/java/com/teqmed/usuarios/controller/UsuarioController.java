@@ -26,7 +26,12 @@ public class UsuarioController {
     }
 
     public record LoginRequest(String email, String clave) {}
-    public record EstadoRequest(boolean activo) {}
+    /** actualizadoEn: hora del cambio en el telefono (puede llegar tarde si estaba sin conexion). */
+    public record EstadoRequest(boolean activo, Long actualizadoEn) {}
+
+    static long horaDelCambio(Long horaTelefono) {
+        return (horaTelefono != null && horaTelefono > 0) ? horaTelefono : System.currentTimeMillis();
+    }
     public record LoginResponse(Long id, String rut, String nombre, String email, Long rolId, String rolCodigo, boolean consentimientoUbicacion) {}
 
     /** Lo que la API devuelve de un usuario: todo menos la clave, que nunca sale del servidor. */
@@ -81,7 +86,7 @@ public class UsuarioController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "RUT o correo ya registrado"));
         }
         nuevo.setId(null);
-        nuevo.setActualizadoEn(System.currentTimeMillis());
+        nuevo.setActualizadoEn(horaDelCambio(nuevo.getActualizadoEn()));
         return ResponseEntity.status(HttpStatus.CREATED).body(UsuarioResponse.desde(usuarioRepo.save(nuevo)));
     }
 
@@ -105,9 +110,12 @@ public class UsuarioController {
 
     @PatchMapping("/usuarios/{id}/estado")
     public ResponseEntity<UsuarioResponse> cambiarEstado(@PathVariable Long id, @RequestBody EstadoRequest req) {
+        long hora = horaDelCambio(req.actualizadoEn());
         return usuarioRepo.findById(id).map(existente -> {
+            // Un cambio mas viejo (guardado sin conexion) no pisa uno mas nuevo
+            if (hora < existente.getActualizadoEn()) return ResponseEntity.ok(UsuarioResponse.desde(existente));
             existente.setActivo(req.activo());
-            existente.setActualizadoEn(System.currentTimeMillis());
+            existente.setActualizadoEn(hora);
             return ResponseEntity.ok(UsuarioResponse.desde(usuarioRepo.save(existente)));
         }).orElse(ResponseEntity.notFound().build());
     }

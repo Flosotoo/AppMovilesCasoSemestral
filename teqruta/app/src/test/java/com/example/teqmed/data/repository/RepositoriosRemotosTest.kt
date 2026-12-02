@@ -82,11 +82,30 @@ class RepositoriosRemotosTest {
         repo.crearUsuario(nuevo)
         coVerify { dao.insertar(match { it.id == 42L && it.email == "ana@teqmed.cl" }) }
 
-        // Si el microservicio esta apagado, lanza IOException y NO guarda en Room (evita choque de ids)
+        // Sin conexion se guarda igual en Room, con id temporal negativo y pendiente de envio
         coEvery { api.crearUsuario(any()) } throws IOException("ms-usuarios offline")
-        val resultado = runCatching { repo.crearUsuario(nuevo.copy(rut = "87654321-4", email = "otro@teqmed.cl")) }
-        assertTrue(resultado.exceptionOrNull() is IOException)
-        coVerify(exactly = 0) { dao.insertar(match { it.email == "otro@teqmed.cl" }) }
+        repo.crearUsuario(nuevo.copy(rut = "87654321-4", email = "otro@teqmed.cl"))
+        coVerify { dao.insertar(match { it.email == "otro@teqmed.cl" && it.id < 0 && it.pendienteSync }) }
+    }
+
+    @Test
+    fun usuarioRepository_alVolverLaRedEnviaLaCuentaYCambiaElIdTemporal() = runTest {
+        val dao = mockk<UsuarioDao>(relaxed = true)
+        val api = mockk<UsuariosApiService>()
+        val repo = UsuarioRepository(dao, api, testDispatcher)
+        val temporal = UsuarioEntity(-500L, "87654321-4", "Otro", "otro@teqmed.cl", "clave1", 3L, actualizadoEn = 500L, pendienteSync = true)
+        val desactivado = UsuarioEntity(7L, "77777777-7", "Pedro", "pedro@teqmed.cl", "x", 3L, activo = false, actualizadoEn = 900L, pendienteSync = true)
+        coEvery { dao.obtenerPendientesSync() } returns listOf(temporal, desactivado)
+        coEvery { dao.obtenerPorId(43L) } returns null
+        coEvery { api.crearUsuario(any()) } returns UsuarioDto(id = 43L, rut = temporal.rut, nombre = temporal.nombre, email = temporal.email, rolId = 3L)
+        coEvery { api.cambiarEstado(7L, any()) } returns UsuarioDto(id = 7L, rut = desactivado.rut, nombre = "Pedro", email = desactivado.email, rolId = 3L, activo = false)
+
+        assertEquals(2, repo.enviarPendientes())
+
+        coVerify { dao.cambiarIdTemporal(-500L, 43L) }
+        // El estado viaja con la hora en que se cambio en el telefono
+        coVerify { api.cambiarEstado(7L, match { !it.activo && it.actualizadoEn == 900L }) }
+        coVerify { dao.marcarSincronizado(7L, 900L) }
     }
 
     @Test
@@ -147,8 +166,9 @@ class RepositoriosRemotosTest {
 
         val editado = d.copy(id = 15L, distanciaOficialKm = 9.0)
         repo.editarDestino(editado)
-        coVerify { destinoDao.actualizar(editado) }
+        coVerify { destinoDao.actualizar(match { it.id == 15L && it.distanciaOficialKm == 9.0 && it.pendienteSync }) }
         coVerify { api.editarDestino(15L, any()) }
+        coVerify { destinoDao.marcarSincronizado(15L, any()) }
 
         // Upsert no destructivo: si ya existe en Room usa actualizar, no reemplaza borrando FKs
         coEvery { api.listarDestinos() } returns listOf(
@@ -163,6 +183,68 @@ class RepositoriosRemotosTest {
         repo.sincronizarDesdeRemoto()
         coVerify { destinoDao.actualizar(match { it.id == 1L && it.distanciaOficialKm == 5.5 }) }
         coVerify { vehiculoDao.actualizar(match { it.patente == "KJTR45" }) }
+    }
+
+    @Test
+    fun maestroRepository_sinConexionGuardaPendienteYLaDescargaNoLoPisa() = runTest {
+        val destinoDao = mockk<DestinoDao>(relaxed = true)
+        val vehiculoDao = mockk<VehiculoDao>(relaxed = true)
+        val parametroDao = mockk<ParametroSistemaDao>(relaxed = true)
+        val api = mockk<MaestrosApiService>()
+        val repo = MaestroRepository(destinoDao, vehiculoDao, parametroDao, api, testDispatcher)
+
+        // Sin red: el destino nuevo queda en Room con id temporal y el vehiculo editado queda pendiente
+        coEvery { api.crearDestino(any()) } throws IOException("offline")
+        coEvery { api.editarVehiculo(any(), any()) } throws IOException("offline")
+        repo.crearDestino(DestinoEntity(nombreInstitucion = "Clinica Sur", nombreCliente = "Banmedica", tipoRecinto = "CLINICA", comuna = "Coronel", distanciaOficialKm = 20.0))
+        coVerify { destinoDao.insertar(match { it.id < 0 && it.pendienteSync }) }
+        val hilux = VehiculoEntity("KJTR45", "Toyota", "Hilux", "EMPRESA", "DIESEL", 13.0)
+        repo.editarVehiculo(hilux)
+        coVerify(exactly = 0) { vehiculoDao.marcarSincronizado(any(), any()) }
+
+        // La descarga del servidor no pisa el cambio local pendiente
+        coEvery { api.listarDestinos() } returns emptyList()
+        coEvery { api.listarParametros() } returns emptyList()
+        coEvery { api.listarVehiculos() } returns listOf(
+            VehiculoDto(patente = "KJTR45", marca = "Toyota", modelo = "Hilux", propiedad = "EMPRESA", tipoCombustible = "DIESEL", rendimientoKmL = 12.0)
+        )
+        coEvery { vehiculoDao.obtenerPorPatente("KJTR45") } returns hilux.copy(pendienteSync = true)
+        repo.sincronizarDesdeRemoto()
+        coVerify(exactly = 0) { vehiculoDao.actualizar(match { it.rendimientoKmL == 12.0 }) }
+
+        // Vuelve la red: se envia con su hora local; si el servidor no lo tenia (404) se crea
+        val pendiente = hilux.copy(actualizadoEn = 700L, pendienteSync = true)
+        coEvery { vehiculoDao.obtenerPendientesSync() } returns listOf(pendiente)
+        coEvery { destinoDao.obtenerPendientesSync() } returns emptyList()
+        coEvery { parametroDao.obtenerPendientesSync() } returns emptyList()
+        coEvery { api.editarVehiculo("KJTR45", any()) } throws retrofit2.HttpException(Response.error<Any>(404, "".toResponseBody(null)))
+        coEvery { api.crearVehiculo(any()) } returns VehiculoDto("KJTR45", "Toyota", "Hilux", "EMPRESA", "DIESEL", 13.0, actualizadoEn = 700L)
+        assertEquals(1, repo.enviarPendientes())
+        coVerify { api.crearVehiculo(match { it.actualizadoEn == 700L }) }
+        coVerify { vehiculoDao.marcarSincronizado("KJTR45", 700L) }
+    }
+
+    @Test
+    fun trasladoRepository_resolucionConConflicto_tomaLaVersionDelServidor() = runTest {
+        val trasladoDao = mockk<TrasladoDao>(relaxed = true)
+        val api = mockk<TrasladosApiService>()
+        val repo = TrasladoRepository(trasladoDao, mockk(relaxed = true), api, testDispatcher)
+        val servidor = TrasladoRemotoDto(id = "t-9", tecnicoId = 3L, vehiculoPatente = "KJTR45", destinoId = 1L, timestampInicio = 1000L,
+            odometroInicial = 100.0, estado = "VALIDADO", jefeResolucionId = 8L)
+        // Otro jefe ya lo valido: el servidor responde 409
+        coEvery { api.resolverTraslado("t-9", any()) } throws retrofit2.HttpException(Response.error<Any>(409, "".toResponseBody(null)))
+        coEvery { api.obtenerTraslado("t-9") } returns servidor
+
+        repo.resolverTraslado(
+            TrasladoEntity("t-9", 3L, "KJTR45", 1L, "IDA", 1000L, odometroInicial = 100.0, estado = "RECHAZADO",
+                jefeResolucionId = 2L, decisionResolucion = "RECHAZADO", comentarioResolucion = "No", timestampResolucion = 5000L)
+        )
+
+        // Se usa el PATCH con la hora del telefono (nunca un POST que pise la otra resolucion)
+        coVerify { api.resolverTraslado("t-9", match { it.timestampResolucion == 5000L }) }
+        coVerify(exactly = 0) { api.guardarTraslado(any()) }
+        coVerify { trasladoDao.actualizar(match { it.id == "t-9" && it.estado == "VALIDADO" && it.estadoSincronizacion == "SINCRONIZADO" }) }
+        coVerify { trasladoDao.marcarSincronizado("t-9") }
     }
 
     @Test
@@ -267,7 +349,9 @@ class RepositoriosRemotosTest {
         // El servidor ya no envia la clave: la sincronizacion debe conservar la que esta en Room
         coEvery { uApi.listarUsuarios() } returns listOf(UsuarioDto(id = 5L, rut = "11111111-1", nombre = "Admin", email = "admin@teqmed.cl", rolId = 1L))
         coEvery { uDao.obtenerPorEmail("admin@teqmed.cl") } returns u
+        coEvery { uDao.obtenerPorId(5L) } returns u
         uRepo.cambiarEstado(5L, false)
+        coVerify { uDao.actualizar(match { it.id == 5L && !it.activo && it.pendienteSync }) }
         uRepo.sincronizarDesdeRemoto()
         coVerify { uDao.actualizar(match { it.id == 5L && it.hashClave == "x" }) }
 
@@ -276,6 +360,7 @@ class RepositoriosRemotosTest {
         val pDao = mockk<ParametroSistemaDao>(relaxed = true)
         val mApi = mockk<MaestrosApiService>(relaxed = true)
         val mRepo = MaestroRepository(dDao, vDao, pDao, mApi, testDispatcher)
+        coEvery { pDao.obtenerPorTipo(any()) } returns null
         val v = VehiculoEntity("BBCC11", "Kia", "Rio", "PARTICULAR", "GASOLINA_95", 14.0)
         mRepo.crearVehiculo(v)
         mRepo.editarVehiculo(v.copy(modelo = "Rio 5"))

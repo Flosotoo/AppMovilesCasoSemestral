@@ -10,6 +10,7 @@ import com.example.teqmed.data.remote.dto.toEntity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import java.io.IOException
 
 /** Respuesta del login contra ms-usuarios. */
@@ -25,13 +26,23 @@ class UsuarioRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     /**
-     * La cuenta se crea primero en el servidor para que el id sea el mismo en todos los equipos.
-     * Sin conexion lanza IOException y no se guarda nada localmente.
+     * Con conexion la cuenta queda con el id del servidor (el mismo en todos los equipos).
+     * Sin conexion se guarda con un id temporal negativo y se envia al volver la red.
+     * Si el servidor la rechaza (RUT o correo ya registrados) se lanza el error y no se guarda.
      */
     suspend fun crearUsuario(usuario: UsuarioEntity): Long = withContext(ioDispatcher) {
-        val remoto = api.crearUsuario(usuario.toDto())
-        val id = remoto.id ?: throw IOException("El servidor no devolvió el id del usuario")
-        usuarioDao.insertar(usuario.copy(id = id))
+        val ahora = System.currentTimeMillis()
+        val conHora = usuario.copy(actualizadoEn = ahora)
+        val remoto = try {
+            api.crearUsuario(conHora.toDto().copy(id = null))
+        } catch (e: IOException) {
+            null // sin conexion
+        }
+        if (remoto?.id != null) {
+            usuarioDao.insertar(conHora.copy(id = remoto.id, pendienteSync = false))
+        } else {
+            usuarioDao.insertar(conHora.copy(id = -ahora, pendienteSync = true))
+        }
     }
 
     /**
@@ -81,8 +92,42 @@ class UsuarioRepository(
     }
 
     suspend fun cambiarEstado(id: Long, activo: Boolean) = withContext(ioDispatcher) {
-        usuarioDao.cambiarEstado(id, activo)
-        runCatching { api.cambiarEstado(id, EstadoRequestDto(activo)) }
+        val actual = usuarioDao.obtenerPorId(id) ?: return@withContext false
+        val pendiente = actual.copy(activo = activo, actualizadoEn = System.currentTimeMillis(), pendienteSync = true)
+        usuarioDao.actualizar(pendiente)
+        enviarUsuario(pendiente)
+    }
+
+    /**
+     * Envia una cuenta pendiente. Devuelve true si el servidor la recibio.
+     * - id negativo: se creo sin conexion; se crea en el servidor y se cambia al id real.
+     * - id normal: solo se envia el estado activo/inactivo con la hora del telefono
+     *   (no la cuenta completa, para no pisar datos que el usuario cambio en su equipo).
+     */
+    private suspend fun enviarUsuario(u: UsuarioEntity): Boolean = runCatching {
+        if (u.id < 0) {
+            val idServidor = try {
+                api.crearUsuario(u.toDto().copy(id = null)).id
+            } catch (e: HttpException) {
+                // 409: ya existe (por ejemplo, el envio anterior llego pero se corto la respuesta)
+                if (e.code() == 409) api.listarUsuarios().firstOrNull { it.email.equals(u.email, true) }?.id else throw e
+            } ?: return false
+            if (usuarioDao.obtenerPorId(idServidor) != null) {
+                usuarioDao.eliminarPorId(u.id)
+            } else {
+                usuarioDao.cambiarIdTemporal(u.id, idServidor)
+            }
+        } else {
+            api.cambiarEstado(u.id, EstadoRequestDto(u.activo, u.actualizadoEn))
+            usuarioDao.marcarSincronizado(u.id, u.actualizadoEn)
+        }
+        true
+    }.getOrDefault(false)
+
+    /** Envia las cuentas guardadas sin conexion. Devuelve cuantas llegaron al servidor. */
+    suspend fun enviarPendientes(): Int = withContext(ioDispatcher) {
+        runCatching { usuarioDao.obtenerPendientesSync() }.getOrDefault(emptyList())
+            .count { enviarUsuario(it) }
     }
 
     suspend fun sincronizarDesdeRemoto() = withContext(ioDispatcher) {
@@ -93,6 +138,8 @@ class UsuarioRepository(
                 ?: usuarioDao.obtenerPorRut(entidad.rut)
                 ?: if (entidad.id > 0L) usuarioDao.obtenerPorId(entidad.id) else null
             if (existente != null) {
+                // Con un cambio local aun no enviado se respeta la version del telefono
+                if (existente.pendienteSync) continue
                 // El servidor no envia la clave: se conserva la que ya estaba en el telefono
                 usuarioDao.actualizar(entidad.copy(id = existente.id, hashClave = existente.hashClave))
             } else {

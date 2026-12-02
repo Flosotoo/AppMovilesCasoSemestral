@@ -3,7 +3,6 @@ package com.example.teqmed.data.sync
 import com.example.teqmed.data.local.PeajeDao
 import com.example.teqmed.data.local.TrasladoDao
 import com.example.teqmed.data.remote.TrasladosApiService
-import com.example.teqmed.data.remote.dto.toRemoteDto
 import com.example.teqmed.util.NetworkMonitor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +22,9 @@ class SincronizadorTraslados(
     private val coroutineScope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val peajeDao: PeajeDao? = null,
-    private val trasladosApi: TrasladosApiService? = null
+    private val trasladosApi: TrasladosApiService? = null,
+    /** Envia los cambios de maestros pendientes (UsuarioRepository y MaestroRepository). */
+    private val enviarMaestrosPendientes: (suspend () -> Unit)? = null
 ) {
 
     init {
@@ -47,14 +48,15 @@ class SincronizadorTraslados(
     suspend fun sincronizarUnaVez(): Int = withContext(ioDispatcher) {
         if (!networkMonitor.isOnline.value) return@withContext 0
 
+        // Primero los cambios del administrador guardados sin conexion (usuarios, flota, tarifas)
+        runCatching { enviarMaestrosPendientes?.invoke() }
+
         var total = 0
         val pendientes = runCatching { trasladoDao.obtenerListaPendientesSincronizacion() }.getOrDefault(emptyList())
         for (item in pendientes) {
             val enviado = if (trasladosApi != null) {
-                runCatching {
-                    val peajes = peajeDao?.obtenerPorTraslado(item.id) ?: emptyList()
-                    trasladosApi.guardarTraslado(item.toRemoteDto(peajes))
-                }.isSuccess
+                val peajes = runCatching { peajeDao?.obtenerPorTraslado(item.id) }.getOrNull() ?: emptyList()
+                enviarTrasladoAlServidor(trasladosApi, trasladoDao, item, peajes)
             } else {
                 true
             }

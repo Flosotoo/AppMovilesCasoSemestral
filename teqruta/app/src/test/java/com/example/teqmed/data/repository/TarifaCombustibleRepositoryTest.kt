@@ -30,6 +30,11 @@ class TarifaCombustibleRepositoryTest {
             entidadGuardada = entidadGuardada?.copy(valor = valor, fechaActualizacion = fecha)
         }
         override suspend fun contar(): Int = if (entidadGuardada != null) 1 else 0
+        override suspend fun obtenerPendientesSync(): List<ParametroSistemaEntity> =
+            listOfNotNull(entidadGuardada?.takeIf { it.pendienteSync })
+        override suspend fun marcarSincronizado(tipo: String, fecha: Long) {
+            entidadGuardada = entidadGuardada?.copy(pendienteSync = false)
+        }
     }
 
     private class FakeCliente(
@@ -108,13 +113,15 @@ class TarifaCombustibleRepositoryTest {
     }
 
     @Test
-    fun ajusteManualAdministrador_prevaleceSobreConsultaOnlineYPermiteSincronizacionExplicita() = runBlocking {
+    fun ajusteDelAdministradorSinEnviar_prevaleceSobreConsultaOnlineYPermiteSincronizacionExplicita() = runBlocking {
+        // Precio cambiado sin conexion: aun no llega al servidor, manda el telefono
         val dao = FakeDao(
             ParametroSistemaEntity(
                 id = 1L,
                 tipo = "PRECIO_COMBUSTIBLE_LITRO_CNE",
                 valor = 1400.0,
-                fuenteReferencia = "Ajuste Manual Administrador"
+                fuenteReferencia = "Ajuste Manual Administrador",
+                pendienteSync = true
             )
         )
         val cliente = FakeCliente(responderExito = true, precioAResponder = 1280.0)
@@ -127,5 +134,19 @@ class TarifaCombustibleRepositoryTest {
         val forzado = repo.sincronizarConCneOnline()
         assertEquals(1280.0, forzado.precioLitro, 0.001)
         assertEquals(FuenteTarifa.ONLINE, forzado.fuente)
+    }
+
+    @Test
+    fun ajusteManualYaEnviado_noQuedaPegado_seConsultaElServidor() = runBlocking {
+        // Antes la etiqueta "Manual" hacia que el telefono ignorara al servidor para siempre
+        val dao = FakeDao(
+            ParametroSistemaEntity(id = 1L, tipo = "PRECIO_COMBUSTIBLE_LITRO_CNE", valor = 1400.0, fuenteReferencia = "Ajuste Manual Administrador")
+        )
+        val repo = TarifaCombustibleRepository(FakeCliente(responderExito = true, precioAResponder = 1450.0), dao)
+
+        val vigente = repo.obtenerPrecioLitroVigente()
+
+        assertEquals(1450.0, vigente!!.precioLitro, 0.001)
+        assertEquals(FuenteTarifa.ONLINE, vigente.fuente)
     }
 }

@@ -23,7 +23,8 @@ public class TrasladoController {
         this.trasladoRepo = trasladoRepo;
     }
 
-    public record ResolucionRequest(Long jefeResolucionId, String decisionResolucion, String comentarioResolucion) {}
+    /** timestampResolucion: hora en que el jefe resolvio en su telefono (puede llegar tarde si estaba sin conexion). */
+    public record ResolucionRequest(Long jefeResolucionId, String decisionResolucion, String comentarioResolucion, Long timestampResolucion) {}
 
     @GetMapping
     public List<Traslado> listar(
@@ -111,7 +112,10 @@ public class TrasladoController {
             existente.setJefeResolucionId(req.jefeResolucionId());
             existente.setDecisionResolucion(req.decisionResolucion());
             existente.setComentarioResolucion(req.comentarioResolucion());
-            existente.setTimestampResolucion(System.currentTimeMillis());
+            existente.setTimestampResolucion(
+                    req.timestampResolucion() != null && req.timestampResolucion() > 0
+                            ? req.timestampResolucion()
+                            : System.currentTimeMillis());
             return ResponseEntity.ok(trasladoRepo.save(existente));
         }).orElse(ResponseEntity.notFound().build());
     }

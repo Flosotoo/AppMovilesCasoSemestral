@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
         TrasladoEntity::class,
         PeajeEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Conversores::class)
@@ -45,6 +46,19 @@ abstract class TeqRutaDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: TeqRutaDatabase? = null
 
+        /**
+         * Version 2: columna pendiente_sync en los maestros, para guardar sin conexion los
+         * cambios del administrador y enviarlos despues. Conserva los datos del telefono
+         * (incluidos los traslados que aun no se suben).
+         */
+        val MIGRACION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (tabla in listOf("usuarios", "vehiculos", "destinos", "parametros_sistema")) {
+                    db.execSQL("ALTER TABLE $tabla ADD COLUMN pendiente_sync INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
         fun getDatabase(context: Context): TeqRutaDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -52,6 +66,7 @@ abstract class TeqRutaDatabase : RoomDatabase() {
                     TeqRutaDatabase::class.java,
                     "teqruta_local.db"
                 )
+                    .addMigrations(MIGRACION_1_2)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

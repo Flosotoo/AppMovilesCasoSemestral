@@ -18,6 +18,9 @@ interface TrasladosApiService {
         @Query("estado") estado: String? = null
     ): List<TrasladoRemotoDto>
 
+    @GET("api/traslados/{id}")
+    suspend fun obtenerTraslado(@Path("id") id: String): TrasladoRemotoDto
+
     @POST("api/traslados")
     suspend fun guardarTraslado(@Body traslado: TrasladoRemotoDto): TrasladoRemotoDto
 

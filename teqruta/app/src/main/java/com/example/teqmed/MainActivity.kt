@@ -85,14 +85,19 @@ class MainActivity : ComponentActivity() {
         val maestroRepo = MaestroRepository(db.destinoDao(), db.vehiculoDao(), db.parametroSistemaDao(), RetrofitClient.maestrosApi)
         val trasladoRepo = TrasladoRepository(db.trasladoDao(), db.peajeDao(), RetrofitClient.trasladosApi)
         val networkMonitor = com.example.teqmed.util.LiveNetworkMonitor(applicationContext)
-        // Al crearse queda observando la red: envia los traslados pendientes al abrir la app
-        // (si hay conexion) y cada vez que vuelve la red. Es el unico punto que los sincroniza.
+        // Al crearse queda observando la red: envia lo pendiente (maestros y traslados) al abrir
+        // la app (si hay conexion) y cada vez que vuelve la red.
         com.example.teqmed.data.sync.SincronizadorTraslados(
             trasladoDao = db.trasladoDao(),
             networkMonitor = networkMonitor,
             coroutineScope = lifecycleScope,
             peajeDao = db.peajeDao(),
-            trasladosApi = RetrofitClient.trasladosApi
+            trasladosApi = RetrofitClient.trasladosApi,
+            // Cambios del administrador hechos sin conexion: se envian con la hora en que se guardaron
+            enviarMaestrosPendientes = {
+                usuarioRepo.enviarPendientes()
+                maestroRepo.enviarPendientes()
+            }
         )
 
         setContent {

@@ -82,6 +82,20 @@ interface UsuarioDao {
     @Query("UPDATE usuarios SET consentimiento_ubicacion = :consentimiento WHERE id = :id")
     suspend fun actualizarConsentimientoUbicacion(id: Long, consentimiento: Boolean)
 
+    @Query("SELECT * FROM usuarios WHERE pendiente_sync = 1")
+    suspend fun obtenerPendientesSync(): List<UsuarioEntity>
+
+    /** Solo lo marca enviado si no se volvio a modificar mientras viajaba al servidor. */
+    @Query("UPDATE usuarios SET pendiente_sync = 0 WHERE id = :id AND actualizado_en = :actualizadoEn")
+    suspend fun marcarSincronizado(id: Long, actualizadoEn: Long)
+
+    /** Cambia el id temporal (negativo) de una cuenta creada sin conexion por el id del servidor. */
+    @Query("UPDATE usuarios SET id = :idServidor, pendiente_sync = 0 WHERE id = :idTemporal")
+    suspend fun cambiarIdTemporal(idTemporal: Long, idServidor: Long)
+
+    @Query("DELETE FROM usuarios WHERE id = :id")
+    suspend fun eliminarPorId(id: Long)
+
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contar(): Int
 }
@@ -106,6 +120,12 @@ interface VehiculoDao {
     @Query("UPDATE vehiculos SET activo = :activo, actualizado_en = :actualizadoEn WHERE patente = :patente")
     suspend fun cambiarEstado(patente: String, activo: Boolean, actualizadoEn: Long = System.currentTimeMillis())
 
+    @Query("SELECT * FROM vehiculos WHERE pendiente_sync = 1")
+    suspend fun obtenerPendientesSync(): List<VehiculoEntity>
+
+    @Query("UPDATE vehiculos SET pendiente_sync = 0 WHERE patente = :patente AND actualizado_en = :actualizadoEn")
+    suspend fun marcarSincronizado(patente: String, actualizadoEn: Long)
+
     @Query("SELECT COUNT(*) FROM vehiculos")
     suspend fun contar(): Int
 }
@@ -129,6 +149,19 @@ interface DestinoDao {
 
     @Query("UPDATE destinos SET activo = :activo, actualizado_en = :actualizadoEn WHERE id = :id")
     suspend fun cambiarEstado(id: Long, activo: Boolean, actualizadoEn: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM destinos WHERE pendiente_sync = 1")
+    suspend fun obtenerPendientesSync(): List<DestinoEntity>
+
+    @Query("UPDATE destinos SET pendiente_sync = 0 WHERE id = :id AND actualizado_en = :actualizadoEn")
+    suspend fun marcarSincronizado(id: Long, actualizadoEn: Long)
+
+    /** Cambia el id temporal (negativo) de un destino creado sin conexion por el id del servidor. */
+    @Query("UPDATE destinos SET id = :idServidor, pendiente_sync = 0 WHERE id = :idTemporal")
+    suspend fun cambiarIdTemporal(idTemporal: Long, idServidor: Long)
+
+    @Query("DELETE FROM destinos WHERE id = :id")
+    suspend fun eliminarPorId(id: Long)
 
     @Query("SELECT COUNT(*) FROM destinos")
     suspend fun contar(): Int
@@ -156,6 +189,12 @@ interface ParametroSistemaDao {
 
     @Query("SELECT COUNT(*) FROM parametros_sistema")
     suspend fun contar(): Int
+
+    @Query("SELECT * FROM parametros_sistema WHERE pendiente_sync = 1")
+    suspend fun obtenerPendientesSync(): List<ParametroSistemaEntity>
+
+    @Query("UPDATE parametros_sistema SET pendiente_sync = 0 WHERE tipo = :tipo AND fecha_actualizacion = :fecha")
+    suspend fun marcarSincronizado(tipo: String, fecha: Long)
 }
 
 @Dao

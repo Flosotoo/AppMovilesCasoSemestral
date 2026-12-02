@@ -30,7 +30,7 @@ class TarifaCombustibleRepository(
      * aplicando arquitectura Offline-First de 2 niveles:
      * 1. Nivel 1 (Online): Consulta el precio registrado en ms-flota-destinos.
      *    Si responde exitosamente, actualiza SQLite Room sin duplicar registros.
-     *    Si el Administrador configuró un ajuste manual (HU36), respeta el valor de Room.
+     *    Si el Administrador cambio el precio sin conexion (pendiente de envio), respeta Room.
      * 2. Nivel 2 (Fallback Room SQLite): Si no hay conexión o falla la red, lee de
      *    forma transparente el valor pre-sembrado o último registrado en Room.
      *
@@ -41,8 +41,9 @@ class TarifaCombustibleRepository(
     suspend fun obtenerPrecioLitroVigente(tipoParametro: String = TIPO_PARAMETRO_CNE): ResultadoTarifa? {
         val cacheRoom = parametroDao.obtenerPorTipo(tipoParametro)
 
-        // Respeto al ajuste manual del Administrador (HU36)
-        if (cacheRoom != null && cacheRoom.valor > 0 && cacheRoom.fuenteReferencia.contains("Manual", ignoreCase = true)) {
+        // Ajuste del Administrador guardado sin conexion y aun no enviado (HU36): manda el telefono.
+        // Ya enviado, el servidor tiene ese mismo valor y se consulta normalmente.
+        if (cacheRoom != null && cacheRoom.valor > 0 && cacheRoom.pendienteSync) {
             return ResultadoTarifa(
                 precioLitro = cacheRoom.valor,
                 fuente = FuenteTarifa.ROOM_CACHE,
@@ -91,7 +92,8 @@ class TarifaCombustibleRepository(
                 cacheRoom.copy(
                     valor = precio,
                     fuenteReferencia = FUENTE_SERVIDOR,
-                    fechaActualizacion = System.currentTimeMillis()
+                    fechaActualizacion = System.currentTimeMillis(),
+                    pendienteSync = false
                 )
             )
         } else {
