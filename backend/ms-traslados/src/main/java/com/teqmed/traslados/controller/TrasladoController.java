@@ -108,14 +108,20 @@ public class TrasladoController {
             if (!"FINALIZADO".equals(actual) && !"OBSERVADO".equals(actual)) {
                 return ResponseEntity.status(HttpStatus.CONFLICT).<Traslado>build();
             }
+            long ahora = System.currentTimeMillis();
+            Long tsReq = req.timestampResolucion();
+            if ("OBSERVADO".equals(actual)
+                    && tsReq != null && tsReq > 0
+                    && existente.getTimestampResolucion() != null
+                    && tsReq < existente.getTimestampResolucion()) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).<Traslado>build();
+            }
+            long tsFinal = (tsReq != null && tsReq > 0) ? Math.min(tsReq, ahora) : ahora;
             existente.setEstado(req.decisionResolucion());
             existente.setJefeResolucionId(req.jefeResolucionId());
             existente.setDecisionResolucion(req.decisionResolucion());
             existente.setComentarioResolucion(req.comentarioResolucion());
-            existente.setTimestampResolucion(
-                    req.timestampResolucion() != null && req.timestampResolucion() > 0
-                            ? req.timestampResolucion()
-                            : System.currentTimeMillis());
+            existente.setTimestampResolucion(tsFinal);
             return ResponseEntity.ok(trasladoRepo.save(existente));
         }).orElse(ResponseEntity.notFound().build());
     }

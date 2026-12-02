@@ -96,6 +96,14 @@ interface UsuarioDao {
     @Query("DELETE FROM usuarios WHERE id = :id")
     suspend fun eliminarPorId(id: Long)
 
+    /** Reasigna los traslados que referencian un id temporal antes de eliminarlo/migrarlo. */
+    @Query("UPDATE traslados SET tecnico_id = :idServidor WHERE tecnico_id = :idTemporal")
+    suspend fun reasignarTrasladosATecnico(idTemporal: Long, idServidor: Long)
+
+    /** Libera los indices unicos (rut, email) de un registro temporal antes de insertar el id del servidor. */
+    @Query("UPDATE usuarios SET rut = :rutTmp, email = :emailTmp WHERE id = :idTemporal")
+    suspend fun liberarUnicosTemporales(idTemporal: Long, rutTmp: String, emailTmp: String)
+
     /** El servidor rechazo la cuenta creada sin conexion: se deja de reintentar y se guarda el motivo. */
     @Query("UPDATE usuarios SET pendiente_sync = 0, error_sync = :motivo WHERE id = :id")
     suspend fun marcarRechazado(id: Long, motivo: String)
@@ -166,6 +174,10 @@ interface DestinoDao {
 
     @Query("DELETE FROM destinos WHERE id = :id")
     suspend fun eliminarPorId(id: Long)
+
+    /** Reasigna los traslados que referencian un destino temporal antes de eliminarlo/migrarlo. */
+    @Query("UPDATE traslados SET destino_id = :idServidor WHERE destino_id = :idTemporal")
+    suspend fun reasignarTrasladosADestino(idTemporal: Long, idServidor: Long)
 
     @Query("SELECT COUNT(*) FROM destinos")
     suspend fun contar(): Int

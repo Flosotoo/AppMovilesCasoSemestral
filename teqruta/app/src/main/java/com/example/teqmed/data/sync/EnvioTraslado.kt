@@ -54,7 +54,12 @@ internal suspend fun enviarTrasladoAlServidor(
                 )
             )
             esCorreccion(traslado) -> api.corregirTraslado(traslado.id, traslado.toRemoteDto(peajes))
-            else -> api.guardarTraslado(traslado.toRemoteDto(peajes))
+            else -> {
+                val remoto = api.guardarTraslado(traslado.toRemoteDto(peajes))
+                if (remoto.estado in ESTADOS_RESUELTOS) {
+                    trasladoDao.actualizar(remoto.toEntity())
+                }
+            }
         }
         ResultadoEnvio.ENVIADO
     } catch (e: HttpException) {

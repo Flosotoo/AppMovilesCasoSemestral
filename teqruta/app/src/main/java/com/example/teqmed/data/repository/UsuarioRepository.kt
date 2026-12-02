@@ -133,13 +133,26 @@ class UsuarioRepository(
                 mismaCuenta.id
             } ?: return false
             if (usuarioDao.obtenerPorId(idServidor) != null) {
+                usuarioDao.reasignarTrasladosATecnico(u.id, idServidor)
                 usuarioDao.eliminarPorId(u.id)
             } else {
-                usuarioDao.cambiarIdTemporal(u.id, idServidor)
+                try {
+                    usuarioDao.cambiarIdTemporal(u.id, idServidor)
+                } catch (_: Exception) {
+                    // Si hay traslados referenciando el id temporal (FK sin CASCADE), liberamos indices unicos y reasignamos
+                    usuarioDao.liberarUnicosTemporales(u.id, "__tmp_${u.id}", "__tmp_${u.id}@tmp")
+                    usuarioDao.insertar(u.copy(id = idServidor, pendienteSync = false))
+                    usuarioDao.reasignarTrasladosATecnico(u.id, idServidor)
+                    usuarioDao.eliminarPorId(u.id)
+                }
             }
         } else {
-            api.cambiarEstado(u.id, EstadoRequestDto(u.activo, hora))
-            usuarioDao.marcarSincronizado(u.id, u.actualizadoEn)
+            val remoto = api.cambiarEstado(u.id, EstadoRequestDto(u.activo, hora))
+            if (horaTelefono && remoto.actualizadoEn > u.actualizadoEn && remoto.activo != u.activo) {
+                usuarioDao.actualizar(u.copy(activo = remoto.activo, actualizadoEn = remoto.actualizadoEn, pendienteSync = false))
+            } else {
+                usuarioDao.marcarSincronizado(u.id, u.actualizadoEn)
+            }
         }
         true
     }.getOrDefault(false)

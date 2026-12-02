@@ -254,6 +254,29 @@ class RepositoriosRemotosTest {
     }
 
     @Test
+    fun maestroRepository_siServidorRechazaCambioViejo_actualizaRoomConLaVersionGanadora() = runTest {
+        val destinoDao = mockk<DestinoDao>(relaxed = true)
+        val vehiculoDao = mockk<VehiculoDao>(relaxed = true)
+        val parametroDao = mockk<ParametroSistemaDao>(relaxed = true)
+        val api = mockk<MaestrosApiService>()
+        val repo = MaestroRepository(destinoDao, vehiculoDao, parametroDao, api, testDispatcher)
+
+        val vehLocalViejo = VehiculoEntity("KJTR45", "Toyota", "Hilux", "EMPRESA", "DIESEL", 11.0, actualizadoEn = 500L, pendienteSync = true)
+        val vehServidorNuevo = VehiculoDto("KJTR45", "Toyota", "Hilux", "EMPRESA", "DIESEL", 14.5, activo = true, actualizadoEn = 900L)
+        coEvery { destinoDao.obtenerPendientesSync() } returns emptyList()
+        coEvery { parametroDao.obtenerPendientesSync() } returns emptyList()
+        coEvery { vehiculoDao.obtenerPendientesSync() } returns listOf(vehLocalViejo)
+        coEvery { api.editarVehiculo("KJTR45", any()) } returns vehServidorNuevo
+
+        assertEquals(1, repo.enviarPendientes())
+        coVerify {
+            vehiculoDao.actualizar(match {
+                it.patente == "KJTR45" && it.rendimientoKmL == 14.5 && it.actualizadoEn == 900L && !it.pendienteSync
+            })
+        }
+    }
+
+    @Test
     fun trasladoRepository_resolucionConConflicto_tomaLaVersionDelServidor() = runTest {
         val trasladoDao = mockk<TrasladoDao>(relaxed = true)
         val api = mockk<TrasladosApiService>()

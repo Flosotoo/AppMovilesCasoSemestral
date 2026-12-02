@@ -85,22 +85,6 @@ class MainActivity : ComponentActivity() {
         val maestroRepo = MaestroRepository(db.destinoDao(), db.vehiculoDao(), db.parametroSistemaDao(), RetrofitClient.maestrosApi)
         val trasladoRepo = TrasladoRepository(db.trasladoDao(), db.peajeDao(), RetrofitClient.trasladosApi)
         val networkMonitor = com.example.teqmed.util.LiveNetworkMonitor(applicationContext)
-        // Al crearse queda observando la red: envia lo pendiente (maestros y traslados) al abrir
-        // la app (si hay conexion) y cada vez que vuelve la red.
-        com.example.teqmed.data.sync.SincronizadorTraslados(
-            trasladoDao = db.trasladoDao(),
-            networkMonitor = networkMonitor,
-            coroutineScope = lifecycleScope,
-            peajeDao = db.peajeDao(),
-            trasladosApi = RetrofitClient.trasladosApi,
-            // Cambios del administrador hechos sin conexion: se envian con la hora en que se guardaron
-            enviarMaestrosPendientes = {
-                usuarioRepo.enviarPendientes()
-                maestroRepo.enviarPendientes()
-            },
-            // Luego baja lo nuevo, por ejemplo la resolucion del jefe en el telefono del tecnico
-            descargarCambios = { trasladoRepo.sincronizarDesdeRemoto() }
-        )
 
         setContent {
             TEQMEDTheme {
@@ -109,10 +93,12 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     DatosIniciales.sembrar(db)
                     appInicializada = true
-                    // Sincronizacion remota inicial no bloqueante con los microservicios Spring Boot.
-                    // Los traslados pendientes NO se envian aqui: el SincronizadorTraslados ya lo hace
-                    // al detectar red (tambien al abrir la app). Llamarlo dos veces duplicaba el POST.
+                    // Sincronizacion remota inicial ordenada (no compite con DatosIniciales.sembrar ni
+                    // entre subidas y bajadas): primero se suben cambios pendientes, luego se descarga
+                    // el estado remoto y finalmente queda activo el SincronizadorTraslados.
                     launch(Dispatchers.IO) {
+                        runCatching { usuarioRepo.enviarPendientes() }
+                        runCatching { maestroRepo.enviarPendientes() }
                         runCatching { usuarioRepo.sincronizarDesdeRemoto() }
                         // La sesion guardada no vuelve a pasar por el login: si el administrador
                         // desactivo la cuenta (dato recien bajado del servidor), se cierra aqui.
@@ -123,6 +109,21 @@ class MainActivity : ComponentActivity() {
                         runCatching { maestroRepo.sincronizarDesdeRemoto() }
                         // Despues de usuarios y maestros, porque los traslados dependen de ellos (FK)
                         runCatching { trasladoRepo.sincronizarDesdeRemoto() }
+                        // Ya sembrada y sincronizada la BD local, el sincronizador observa la red
+                        com.example.teqmed.data.sync.SincronizadorTraslados(
+                            trasladoDao = db.trasladoDao(),
+                            networkMonitor = networkMonitor,
+                            coroutineScope = lifecycleScope,
+                            peajeDao = db.peajeDao(),
+                            trasladosApi = RetrofitClient.trasladosApi,
+                            // Cambios del administrador hechos sin conexion: se envian con la hora en que se guardaron
+                            enviarMaestrosPendientes = {
+                                usuarioRepo.enviarPendientes()
+                                maestroRepo.enviarPendientes()
+                            },
+                            // Luego baja lo nuevo, por ejemplo la resolucion del jefe en el telefono del tecnico
+                            descargarCambios = { trasladoRepo.sincronizarDesdeRemoto() }
+                        )
                     }
                 }
 
