@@ -247,10 +247,15 @@ def main():
             tarifas_tab = drv.find(n_tabs, text="Tarifas")
             if tarifas_tab:
                 drv.tap(tarifas_tab["cx"], tarifas_tab["cy"], 1.5)
-                drv.cmd("shell", "input", "swipe", "540", "1700", "540", "700", "300")
-                time.sleep(0.8)
-                n_tar = drv.dump()
-                btn_er = drv.find(n_tar, text="Actualizar Tipos de Cambio")
+                btn_er = None
+                n_tar = []
+                for _ in range(4):
+                    n_tar = drv.dump()
+                    btn_er = drv.find(n_tar, text="Actualizar Tipos de Cambio")
+                    if btn_er:
+                        break
+                    drv.cmd("shell", "input", "swipe", "540", "1700", "540", "700", "300")
+                    time.sleep(0.8)
                 if btn_er:
                     drv.tap(btn_er["cx"], btn_er["cy"], 2.5)
                     n_tar = drv.dump()
@@ -342,8 +347,14 @@ def main():
             if cap:
                 drv.tap(cap["cx"], cap["cy"], 1.5)
 
-            n = drv.dump()
-            fin_btn = drv.find(n, text="Finalizar y Guardar")
+            fin_btn = None
+            for _ in range(3):
+                n = drv.dump()
+                fin_btn = drv.find(n, text="Finalizar y Guardar")
+                if fin_btn:
+                    break
+                drv.cmd("shell", "input", "swipe", "540", "1600", "540", "600", "300")
+                time.sleep(0.7)
             if fin_btn:
                 drv.tap(fin_btn["cx"], fin_btn["cy"], 2.0)
 
@@ -398,9 +409,7 @@ def main():
         drv.set_network(True)
         if not args.keep_data:
             if created_dest_id is not None:
-                http_json("DELETE", f"{URL_MAESTROS}/api/destinos/{created_dest_id}")
-            if created_trip_id is not None:
-                http_json("DELETE", f"{URL_TRASLADOS}/api/traslados/{created_trip_id}")
+                http_json("PATCH", f"{URL_MAESTROS}/api/destinos/{created_dest_id}/estado", {"activo": False})
 
     print("\n" + "=" * 74)
     print(f"  RESUMEN E2E EMULADOR: {passed}/{passed + failed} aprobadas ({failed} fallidas)")

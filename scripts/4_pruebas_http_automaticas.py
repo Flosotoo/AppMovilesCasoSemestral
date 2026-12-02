@@ -150,9 +150,14 @@ def probar_ms_usuarios(runner):
     finally:
         if uid is not None:
             code_d, _ = http_json("DELETE", f"{URL_USUARIOS}/api/usuarios/{uid}")
-            runner.check("DELETE /api/usuarios/{id} limpieza -> 204", code_d == 204, f"code={code_d}")
-            code_404, _ = http_json("GET", f"{URL_USUARIOS}/api/usuarios/{uid}")
-            runner.check("GET /api/usuarios/{id} tras eliminar -> 404", code_404 == 404, f"code={code_404}")
+            runner.check("DELETE /api/usuarios/{id} bloqueado (auditoría) -> 405", code_d == 405, f"code={code_d}")
+            code_off, off_u = http_json("PATCH", f"{URL_USUARIOS}/api/usuarios/{uid}/estado", {"activo": False})
+            code_g, got_u = http_json("GET", f"{URL_USUARIOS}/api/usuarios/{uid}")
+            runner.check(
+                "Baja lógica /api/usuarios/{id} persiste activo=false -> 200",
+                code_off == 200 and code_g == 200 and isinstance(got_u, dict) and got_u.get("activo") is False,
+                f"patch={code_off}, get={code_g}",
+            )
 
 
 def probar_ms_maestros(runner):
@@ -168,7 +173,7 @@ def probar_ms_maestros(runner):
             "marca": "Suzuki",
             "modelo": "Swift QA",
             "propiedad": "EMPRESA",
-            "tipoCombustible": "BENZINA_95",
+            "tipoCombustible": "GASOLINA_95",
             "rendimientoKmL": 15.0,
             "activo": True,
             "actualizadoEn": int(time.time() * 1000),
@@ -194,11 +199,44 @@ def probar_ms_maestros(runner):
             code_p == 200 and isinstance(veh_p, dict) and veh_p.get("activo") is False,
             f"code={code_p}",
         )
+
+        # Cambio offline más viejo (actualizadoEn=1000) es ignorado; cambio futuro se acota a hora del servidor
+        code_old, veh_old = http_json(
+            "PATCH",
+            f"{URL_MAESTROS}/api/vehiculos/{patente_up}/estado",
+            {"activo": True, "actualizadoEn": 1000},
+        )
+        runner.check(
+            "PATCH /api/vehiculos/{patente}/estado atrasado no pisa estado más nuevo",
+            code_old == 200 and isinstance(veh_old, dict) and veh_old.get("activo") is False,
+            f"code={code_old}, activo={veh_old.get('activo') if isinstance(veh_old, dict) else None}",
+        )
+
+        ahora_ms = int(time.time() * 1000)
+        code_fut, veh_fut = http_json(
+            "PATCH",
+            f"{URL_MAESTROS}/api/vehiculos/{patente_up}/estado",
+            {"activo": True, "actualizadoEn": ahora_ms + 3600000},
+        )
+        runner.check(
+            "PATCH /api/vehiculos/{patente}/estado futuro se acota a hora del servidor",
+            code_fut == 200
+            and isinstance(veh_fut, dict)
+            and veh_fut.get("activo") is True
+            and (veh_fut.get("actualizadoEn") or 0) <= int(time.time() * 1000) + 5000,
+            f"code={code_fut}, ts={veh_fut.get('actualizadoEn') if isinstance(veh_fut, dict) else None}",
+        )
     finally:
         code_d, _ = http_json("DELETE", f"{URL_MAESTROS}/api/vehiculos/{patente_up}")
-        runner.check("DELETE /api/vehiculos/{patente} limpieza -> 204", code_d == 204, f"code={code_d}")
-        code_404, _ = http_json("DELETE", f"{URL_MAESTROS}/api/vehiculos/{patente_up}")
-        runner.check("DELETE /api/vehiculos inexistente -> 404", code_404 == 404, f"code={code_404}")
+        runner.check("DELETE /api/vehiculos/{patente} bloqueado (baja lógica) -> 405", code_d == 405, f"code={code_d}")
+        code_off, _ = http_json("PATCH", f"{URL_MAESTROS}/api/vehiculos/{patente_up}/estado", {"activo": False})
+        _, veh_list = http_json("GET", f"{URL_MAESTROS}/api/vehiculos")
+        veh_pers = next((v for v in (veh_list or []) if v.get("patente") == patente_up), None)
+        runner.check(
+            "Baja lógica /api/vehiculos/{patente} persiste activo=false",
+            code_off == 200 and isinstance(veh_pers, dict) and veh_pers.get("activo") is False,
+            f"patch={code_off}, activo={veh_pers.get('activo') if isinstance(veh_pers, dict) else None}",
+        )
 
     # Destinos CRUD (incluye PUT y 404)
     try:
@@ -238,9 +276,14 @@ def probar_ms_maestros(runner):
     finally:
         if dest_id is not None:
             code_d, _ = http_json("DELETE", f"{URL_MAESTROS}/api/destinos/{dest_id}")
-            runner.check("DELETE /api/destinos/{id} limpieza -> 204", code_d == 204, f"code={code_d}")
-            code_404, _ = http_json("DELETE", f"{URL_MAESTROS}/api/destinos/{dest_id}")
-            runner.check("DELETE /api/destinos inexistente -> 404", code_404 == 404, f"code={code_404}")
+            runner.check("DELETE /api/destinos/{id} bloqueado (baja lógica) -> 405", code_d == 405, f"code={code_d}")
+            _, dest_list = http_json("GET", f"{URL_MAESTROS}/api/destinos")
+            dest_pers = next((d for d in (dest_list or []) if d.get("id") == dest_id), None)
+            runner.check(
+                "Baja lógica /api/destinos/{id} persiste activo=false",
+                isinstance(dest_pers, dict) and dest_pers.get("activo") is False,
+                f"id={dest_id}, activo={dest_pers.get('activo') if isinstance(dest_pers, dict) else None}",
+            )
 
     # Parámetros GET + PUT (restaurando valor original)
     code, params = http_json("GET", f"{URL_MAESTROS}/api/parametros")
@@ -250,7 +293,7 @@ def probar_ms_maestros(runner):
         f"code={code}, n={len(params) if isinstance(params, list) else 0}",
     )
     if isinstance(params, list) and params:
-        target = next((p for p in params if p.get("tipo") == "PRECIO_LITRO_CNE"), params[0])
+        target = next((p for p in params if p.get("tipo") == "PRECIO_COMBUSTIBLE_LITRO_CNE"), params[0])
         tipo = target["tipo"]
         orig_val = float(target["valor"])
         orig_ref = target.get("fuenteReferencia") or ""
@@ -309,6 +352,7 @@ def probar_ms_traslados(runner):
                     "monto": 1800,
                     "fotoUri": "file:///qa/peaje1.jpg",
                     "timestampFoto": now,
+                    "fotoBase64": "QUJD",
                 }
             ],
         }
@@ -353,12 +397,75 @@ def probar_ms_traslados(runner):
             f"code={code_put}",
         )
 
-        # GET /{id}/peajes (verifica relación 1:N real)
+        # GET /{id}/peajes (verifica relación 1:N real + fotoBase64)
         code_pj, peajes = http_json("GET", f"{URL_TRASLADOS}/api/traslados/{qa_uuid}/peajes")
         runner.check(
-            "GET /api/traslados/{id}/peajes devuelve comprobante persistido (monto=1800)",
-            code_pj == 200 and isinstance(peajes, list) and len(peajes) == 1 and peajes[0].get("monto") == 1800,
+            "GET /api/traslados/{id}/peajes persiste monto=1800 y fotoBase64",
+            code_pj == 200
+            and isinstance(peajes, list)
+            and len(peajes) == 1
+            and peajes[0].get("monto") == 1800
+            and peajes[0].get("fotoBase64") == "QUJD",
             f"code={code_pj}, peajes={peajes}",
+        )
+
+        # PATCH /{id}/resolucion -> OBSERVADO
+        code_obs, obs = http_json(
+            "PATCH",
+            f"{URL_TRASLADOS}/api/traslados/{qa_uuid}/resolucion",
+            {
+                "jefeResolucionId": 2,
+                "decisionResolucion": "OBSERVADO",
+                "comentarioResolucion": "Revisar odometro",
+                "timestampResolucion": now - 5000,
+            },
+        )
+        runner.check(
+            "PATCH /api/traslados/{id}/resolucion -> OBSERVADO (200)",
+            code_obs == 200 and isinstance(obs, dict) and obs.get("estado") == "OBSERVADO",
+            f"code={code_obs}",
+        )
+
+        # Resolución atrasada sobre OBSERVADO -> 409 Conflict
+        code_stale, _ = http_json(
+            "PATCH",
+            f"{URL_TRASLADOS}/api/traslados/{qa_uuid}/resolucion",
+            {
+                "jefeResolucionId": 2,
+                "decisionResolucion": "VALIDADO",
+                "comentarioResolucion": "Atrasada",
+                "timestampResolucion": now - 60000,
+            },
+        )
+        runner.check(
+            "PATCH /api/traslados/{id}/resolucion atrasada sobre OBSERVADO -> 409",
+            code_stale == 409,
+            f"code={code_stale}",
+        )
+
+        # PUT /{id}/correccion sobre OBSERVADO vuelve a FINALIZADO conservando comentario y fotoBase64
+        traslado_payload["odometroFinal"] = 20011.0
+        traslado_payload["costoTotal"] = 2950.0
+        code_corr, corr = http_json("PUT", f"{URL_TRASLADOS}/api/traslados/{qa_uuid}/correccion", traslado_payload)
+        corr_peajes = corr.get("peajes", []) if isinstance(corr, dict) else []
+        runner.check(
+            "PUT /api/traslados/{id}/correccion vuelve a FINALIZADO conservando historial y fotoBase64",
+            code_corr == 200
+            and isinstance(corr, dict)
+            and corr.get("estado") == "FINALIZADO"
+            and abs(float(corr.get("odometroFinal") or 0) - 20011.0) < 0.01
+            and corr.get("comentarioResolucion") == "Revisar odometro"
+            and len(corr_peajes) == 1
+            and corr_peajes[0].get("fotoBase64") == "QUJD",
+            f"code={code_corr}, estado={corr.get('estado') if isinstance(corr, dict) else None}",
+        )
+
+        # PUT /{id}/correccion sobre FINALIZADO (ya no OBSERVADO) -> 409 Conflict
+        code_corr_409, _ = http_json("PUT", f"{URL_TRASLADOS}/api/traslados/{qa_uuid}/correccion", traslado_payload)
+        runner.check(
+            "PUT /api/traslados/{id}/correccion cuando no está OBSERVADO -> 409",
+            code_corr_409 == 409,
+            f"code={code_corr_409}",
         )
 
         # PATCH /{id}/resolucion usando estado oficial VALIDADO
@@ -376,6 +483,18 @@ def probar_ms_traslados(runner):
             f"code={code_res}, estado={resolved.get('estado') if isinstance(resolved, dict) else None}",
         )
 
+        # Segundo PATCH sobre VALIDADO -> 409 Conflict
+        code_res_409, _ = http_json(
+            "PATCH",
+            f"{URL_TRASLADOS}/api/traslados/{qa_uuid}/resolucion",
+            {"jefeResolucionId": 2, "decisionResolucion": "RECHAZADO", "comentarioResolucion": "Re-intento"},
+        )
+        runner.check(
+            "PATCH /api/traslados/{id}/resolucion sobre VALIDADO -> 409",
+            code_res_409 == 409,
+            f"code={code_res_409}",
+        )
+
         # GET con filtros combinados
         code_f, filtered = http_json(
             "GET",
@@ -389,9 +508,9 @@ def probar_ms_traslados(runner):
         )
     finally:
         code_d, _ = http_json("DELETE", f"{URL_TRASLADOS}/api/traslados/{qa_uuid}")
-        runner.check("DELETE /api/traslados/{id} limpieza -> 204", code_d == 204, f"code={code_d}")
-        code_404, _ = http_json("GET", f"{URL_TRASLADOS}/api/traslados/{qa_uuid}")
-        runner.check("GET /api/traslados/{id} tras eliminar -> 404", code_404 == 404, f"code={code_404}")
+        runner.check("DELETE /api/traslados/{id} bloqueado (auditoría) -> 405", code_d == 405, f"code={code_d}")
+        code_200, _ = http_json("GET", f"{URL_TRASLADOS}/api/traslados/{qa_uuid}")
+        runner.check("GET /api/traslados/{id} sigue disponible para auditoría -> 200", code_200 == 200, f"code={code_200}")
 
 
 def probar_api_externa(runner):
