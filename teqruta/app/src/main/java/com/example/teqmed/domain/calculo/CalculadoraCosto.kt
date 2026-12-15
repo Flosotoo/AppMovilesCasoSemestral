@@ -53,7 +53,10 @@ object CalculadoraCosto {
                 // Queda congelado junto al precio para auditar el calculo despues.
                 tarifaKmAplicada = s.precioLitroVigente / s.rendimientoKmL,
                 reglaAplicada = regla.descripcion,
-                desviacion = desviacion
+                desviacion = desviacion,
+                // Polimorfismo: cada regla decide como se llama la linea y cuanto se reembolsa
+                lineaCombustible = regla.lineaCombustible(costoBase),
+                reembolsoTecnico = regla.montoAReembolsar(costoBase)
             )
         )
     }

@@ -6,6 +6,8 @@ import com.example.teqmed.data.local.DestinoDao
 import com.example.teqmed.data.local.TrasladoDao
 import com.example.teqmed.data.local.UsuarioDao
 import com.example.teqmed.data.local.VehiculoDao
+import com.example.teqmed.data.remote.TipoCambioRetrofitService
+import com.example.teqmed.domain.calculo.ConversorMoneda
 import com.example.teqmed.domain.model.CriterioAgrupacion
 import com.example.teqmed.domain.model.FiltroPeriodo
 import com.example.teqmed.domain.model.ResumenCosto
@@ -31,14 +33,28 @@ data class ReportesUiState(
     val resumen: ResumenCosto? = null,
     val cargando: Boolean = false,
     val errorMensaje: String? = null,
-    val presetSeleccionado: String = "Mes actual"
-)
+    val presetSeleccionado: String = "Mes actual",
+    /** Valor del dolar en CLP desde la API externa open.er-api.com (null si no hay conexion). */
+    val dolarClp: Double? = null,
+    val fechaDolar: String = "",
+    val errorDolar: String? = null
+) {
+    /** Costo total del periodo convertido a dolares, para comparar con proveedores extranjeros. */
+    val costoTotalUsd: Double?
+        get() {
+            val dolar = dolarClp ?: return null
+            val total = resumen?.costoTotalPeriodo ?: return null
+            return ConversorMoneda.clpADolares(total, dolar)
+        }
+}
 
 class ReportesGerenciaViewModel(
     private val trasladoDao: TrasladoDao,
     private val destinoDao: DestinoDao,
     private val usuarioDao: UsuarioDao,
-    private val vehiculoDao: VehiculoDao
+    private val vehiculoDao: VehiculoDao,
+    /** API externa de tipo de cambio (open.er-api.com). Sin ella el reporte queda solo en CLP. */
+    private val tipoCambioService: TipoCambioRetrofitService? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReportesUiState())
@@ -48,6 +64,24 @@ class ReportesGerenciaViewModel(
 
     init {
         aplicarPreset("Mes actual")
+        consultarDolar()
+    }
+
+    /** Consulta el dolar en la API externa para mostrar el costo total tambien en USD. */
+    fun consultarDolar() {
+        val service = tipoCambioService ?: return
+        viewModelScope.launch {
+            try {
+                val dto = service.consultarTiposDeCambio()
+                val dolar = ConversorMoneda.dolarEnClp(dto.rates.orEmpty())
+                _uiState.update {
+                    if (dolar == null) it.copy(errorDolar = "La API de tipo de cambio no informó el CLP")
+                    else it.copy(dolarClp = dolar, fechaDolar = dto.timeLastUpdateUtc.orEmpty(), errorDolar = null)
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorDolar = "Tipo de cambio no disponible (sin conexión)") }
+            }
+        }
     }
 
     fun seleccionarCriterio(nuevoCriterio: CriterioAgrupacion) {

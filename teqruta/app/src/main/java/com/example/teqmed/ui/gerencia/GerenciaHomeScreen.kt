@@ -199,6 +199,17 @@ fun GerenciaHomeScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
+                        // Equivalente en dolares con el tipo de cambio de la API externa
+                        val usd = state.costoTotalUsd
+                        Text(
+                            text = when {
+                                usd != null -> "≈ US$ %,.2f (dólar $%,.0f · open.er-api.com)".format(usd, state.dolarClp)
+                                state.errorDolar != null -> state.errorDolar!!
+                                else -> "Consultando tipo de cambio..."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
                 Card(

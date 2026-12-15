@@ -15,10 +15,14 @@ data class ResultadoValorizacion(
     val precioLitroAplicado: Double,
     val tarifaKmAplicada: Double,
     val reglaAplicada: String,
-    val desviacion: Desviacion
+    val desviacion: Desviacion,
+    /** Linea del combustible con el nombre que le da la regla de cobro (empresa o particular). */
+    val lineaCombustible: LineaCosto = LineaCosto(reglaAplicada, costoCombustibleOReembolso),
+    /** Lo que se le devuelve al tecnico: solo existe si uso su vehiculo particular. */
+    val reembolsoTecnico: Double = 0.0
 ) {
     fun desglose(): List<LineaCosto> = listOf(
-        LineaCosto(reglaAplicada, costoCombustibleOReembolso),
+        lineaCombustible,
         LineaCosto("Peajes", montoPeaje.toDouble()),
         LineaCosto("Total", costoTotal)
     )

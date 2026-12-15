@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -238,6 +239,13 @@ fun TeqRutaApp(
         )
     } else {
         val sesion = sesionActiva!!
+
+        // Boton "Atras" del telefono: desde iniciar o cerrar traslado vuelve al panel del tecnico
+        // en vez de cerrar la app (sin esto se perdia lo escrito en el formulario)
+        BackHandler(enabled = sesion.rol == CodigoRol.TECNICO && pantallaTecnicoActual != PantallaTecnico.HOME) {
+            pantallaTecnicoActual = PantallaTecnico.HOME
+            trasladoSeleccionadoParaCierre = null
+        }
 
         // Diálogo informativo de ubicación (HU08)
         if (mostrarDialogoConsentimiento && !sesion.consentimientoGps) {
@@ -462,7 +470,9 @@ fun TeqRutaApp(
                                 trasladoDao = db.trasladoDao(),
                                 destinoDao = db.destinoDao(),
                                 usuarioDao = db.usuarioDao(),
-                                vehiculoDao = db.vehiculoDao()
+                                vehiculoDao = db.vehiculoDao(),
+                                // API externa: muestra el costo total tambien en dolares
+                                tipoCambioService = RetrofitClient.tipoCambioService
                             )
                         }
 
