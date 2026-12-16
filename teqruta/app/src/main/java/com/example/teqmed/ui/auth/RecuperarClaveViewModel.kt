@@ -56,7 +56,7 @@ class RecuperarClaveViewModel(private val usuarioRepo: UsuarioRepository) : View
         }
         _uiState.value = validado.copy(cargando = true, errorGeneral = null)
         viewModelScope.launch {
-            val resultado = usuarioRepo.recuperarClave(s.rut.trim(), s.email.trim(), s.claveNueva.trim())
+            val resultado = usuarioRepo.recuperarClave(s.rut.trim(), s.email.trim().lowercase(), s.claveNueva.trim())
             _uiState.update {
                 it.copy(
                     cargando = false,

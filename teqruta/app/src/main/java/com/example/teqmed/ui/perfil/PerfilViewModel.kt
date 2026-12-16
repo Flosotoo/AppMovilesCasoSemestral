@@ -84,7 +84,7 @@ class PerfilViewModel(
         _uiState.value = validado.copy(cargando = true, errorGeneral = null, mensajeExito = null)
         viewModelScope.launch {
             val nombre = s.nombre.trim()
-            val email = s.email.trim()
+            val email = s.email.trim().lowercase()
             val resultado = usuarioRepo.actualizarPerfil(
                 id = sesion.id,
                 nombre = nombre,

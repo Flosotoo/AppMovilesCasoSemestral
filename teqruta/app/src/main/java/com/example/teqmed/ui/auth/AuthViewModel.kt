@@ -52,7 +52,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(cargando = true, errorGeneral = null) }
             try {
-                val emailTrim = validado.email.trim()
+                val emailTrim = validado.email.trim().lowercase()
                 val claveTrim = validado.clave.trim()
 
                 // 1. Primero se valida en ms-usuarios. Si responde, el servidor manda.

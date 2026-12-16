@@ -61,13 +61,13 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE id = :id LIMIT 1")
     suspend fun obtenerPorId(id: Long): UsuarioEntity?
 
-    @Query("SELECT * FROM usuarios WHERE email = :email AND hash_clave = :hashClave LIMIT 1")
+    @Query("SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM(:email)) AND hash_clave = :hashClave LIMIT 1")
     suspend fun autenticar(email: String, hashClave: String): UsuarioEntity?
 
-    @Query("SELECT * FROM usuarios WHERE email = :email LIMIT 1")
+    @Query("SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(TRIM(:email)) LIMIT 1")
     suspend fun obtenerPorEmail(email: String): UsuarioEntity?
 
-    @Query("SELECT * FROM usuarios WHERE rut = :rut LIMIT 1")
+    @Query("SELECT * FROM usuarios WHERE UPPER(TRIM(rut)) = UPPER(TRIM(:rut)) LIMIT 1")
     suspend fun obtenerPorRut(rut: String): UsuarioEntity?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)

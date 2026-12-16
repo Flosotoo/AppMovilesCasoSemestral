@@ -64,7 +64,7 @@ class RegistroViewModel(private val usuarioRepo: UsuarioRepository) : ViewModel(
             val resultado = usuarioRepo.registrar(
                 rut = s.rut.trim(),
                 nombre = s.nombre.trim(),
-                email = s.email.trim(),
+                email = s.email.trim().lowercase(),
                 clave = s.clave.trim()
             )
             _uiState.update {

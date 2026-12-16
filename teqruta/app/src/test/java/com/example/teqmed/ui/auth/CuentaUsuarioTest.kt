@@ -269,4 +269,31 @@ class CuentaUsuarioTest {
         assertEquals("El RUT o el correo ya están registrados", vm.uiState.value.errorGeneral)
         assertNull(vm.uiState.value.mensajeExito)
     }
+
+    @Test
+    fun registroYRecuperacionNormalizanCorreoAMinusculas() {
+        val repo = mockk<UsuarioRepository>()
+        coEvery { repo.registrar("18765432-1", "Camila", "camila.e2e@teqmed.cl", "clave123") } returns ResultadoCuenta.OK
+        coEvery { repo.recuperarClave("18765432-1", "camila.e2e@teqmed.cl", "nueva123") } returns ResultadoCuenta.OK
+
+        val reg = RegistroViewModel(repo)
+        reg.onRutChange("18765432-1")
+        reg.onNombreChange("Camila")
+        reg.onEmailChange("  Camila.E2E@TeqMed.CL ")
+        reg.onClaveChange("clave123")
+        reg.onConfirmacionChange("clave123")
+        reg.registrar()
+        assertTrue(reg.uiState.value.registrado)
+
+        val rec = RecuperarClaveViewModel(repo)
+        rec.onRutChange("18765432-1")
+        rec.onEmailChange(" Camila.E2E@TeqMed.CL ")
+        rec.onClaveNuevaChange("nueva123")
+        rec.onConfirmacionChange("nueva123")
+        rec.recuperar()
+        assertTrue(rec.uiState.value.claveCambiada)
+
+        coVerify { repo.registrar("18765432-1", "Camila", "camila.e2e@teqmed.cl", "clave123") }
+        coVerify { repo.recuperarClave("18765432-1", "camila.e2e@teqmed.cl", "nueva123") }
+    }
 }

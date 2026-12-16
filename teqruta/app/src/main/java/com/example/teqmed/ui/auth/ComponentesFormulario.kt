@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -77,7 +78,10 @@ fun CampoFormulario(
         visualTransformation = if (esClave && !visible) PasswordVisualTransformation() else VisualTransformation.None,
         isError = error != null,
         supportingText = { error?.let { Text(it, color = MaterialTheme.colorScheme.error) } },
-        keyboardOptions = KeyboardOptions(keyboardType = if (esClave) KeyboardType.Password else teclado),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (esClave) KeyboardType.Password else teclado,
+            capitalization = if (esClave || teclado == KeyboardType.Email) KeyboardCapitalization.None else KeyboardCapitalization.Sentences
+        ),
         singleLine = true,
         enabled = habilitado,
         modifier = Modifier.fillMaxWidth()
