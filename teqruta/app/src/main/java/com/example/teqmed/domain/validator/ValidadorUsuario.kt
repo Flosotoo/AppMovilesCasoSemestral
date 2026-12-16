@@ -30,4 +30,19 @@ object ValidadorUsuario {
     fun validarRol(rolId: Long?): ValidacionResult =
         if (rolId == null || rolId <= 0) ValidacionResult.error("Debe seleccionar un rol")
         else ValidacionResult.ok()
+
+    /** Clave de una cuenta nueva o clave cambiada (registro, recuperacion y perfil). */
+    fun validarClaveNueva(valor: String): ValidacionResult = when {
+        valor.isBlank() -> ValidacionResult.error("La clave es obligatoria")
+        valor.trim().length < LARGO_MINIMO_CLAVE -> ValidacionResult.error("Minimo $LARGO_MINIMO_CLAVE caracteres")
+        else -> ValidacionResult.ok()
+    }
+
+    fun validarConfirmacion(clave: String, confirmacion: String): ValidacionResult = when {
+        confirmacion.isBlank() -> ValidacionResult.error("Repita la clave")
+        clave != confirmacion -> ValidacionResult.error("Las claves no coinciden")
+        else -> ValidacionResult.ok()
+    }
+
+    const val LARGO_MINIMO_CLAVE = 6
 }

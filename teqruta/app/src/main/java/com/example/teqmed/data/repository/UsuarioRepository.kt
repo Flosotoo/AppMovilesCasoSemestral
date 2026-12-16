@@ -5,6 +5,10 @@ import com.example.teqmed.data.local.UsuarioEntity
 import com.example.teqmed.data.remote.UsuariosApiService
 import com.example.teqmed.data.remote.dto.EstadoRequestDto
 import com.example.teqmed.data.remote.dto.LoginRequestDto
+import com.example.teqmed.data.remote.dto.PerfilRequestDto
+import com.example.teqmed.data.remote.dto.RecuperarClaveRequestDto
+import com.example.teqmed.data.remote.dto.RegistroRequestDto
+import retrofit2.Response
 import com.example.teqmed.data.remote.dto.toDto
 import com.example.teqmed.data.remote.dto.toEntity
 import kotlinx.coroutines.CoroutineDispatcher
@@ -12,6 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
+
+/** Resultado de registro, recuperacion de clave y modificacion de perfil contra ms-usuarios. */
+enum class ResultadoCuenta { OK, DUPLICADO, DATOS_NO_COINCIDEN, CLAVE_INCORRECTA, DATOS_INVALIDOS, SIN_CONEXION }
 
 /** Respuesta del login contra ms-usuarios. */
 enum class ResultadoLoginRemoto { OK, CREDENCIALES_INVALIDAS, CUENTA_INACTIVA, SIN_CONEXION }
@@ -90,6 +97,74 @@ class UsuarioRepository(
             }
             else -> ResultadoLoginRemoto.SIN_CONEXION
         }
+    }
+
+    /**
+     * Registro desde el login (POST /api/auth/registro). Necesita conexion: el servidor es el que
+     * asegura que el RUT y el correo no esten repetidos. La cuenta queda INACTIVA hasta que un
+     * administrador la active, asi nadie entra como tecnico sin autorizacion.
+     */
+    suspend fun registrar(rut: String, nombre: String, email: String, clave: String): ResultadoCuenta =
+        withContext(ioDispatcher) {
+            val respuesta = llamar { api.registrar(RegistroRequestDto(rut, nombre, email, clave)) }
+                ?: return@withContext ResultadoCuenta.SIN_CONEXION
+            val remoto = respuesta.body()
+            if (respuesta.isSuccessful && remoto?.id != null) {
+                // Se guarda tambien en el telefono (inactiva) para que el admin la vea al tiro
+                runCatching { usuarioDao.insertar(remoto.toEntity().copy(hashClave = clave, activo = false)) }
+            }
+            traducir(respuesta)
+        }
+
+    /**
+     * Recuperacion de clave (POST /api/auth/recuperar): el usuario se identifica con su RUT y su
+     * correo y elige una clave nueva. Si la cuenta ya estaba en el telefono, tambien se actualiza
+     * aqui para que el login sin conexion use la clave nueva.
+     */
+    suspend fun recuperarClave(rut: String, email: String, claveNueva: String): ResultadoCuenta =
+        withContext(ioDispatcher) {
+            val respuesta = llamar { api.recuperarClave(RecuperarClaveRequestDto(rut, email, claveNueva)) }
+                ?: return@withContext ResultadoCuenta.SIN_CONEXION
+            if (respuesta.isSuccessful) {
+                usuarioDao.obtenerPorEmail(email)?.let { usuarioDao.actualizar(it.copy(hashClave = claveNueva)) }
+            }
+            traducir(respuesta)
+        }
+
+    /**
+     * Modificacion de perfil (PUT /api/usuarios/{id}/perfil). Pide la clave actual.
+     * claveNueva vacia = la clave no cambia.
+     */
+    suspend fun actualizarPerfil(
+        id: Long, nombre: String, email: String, claveActual: String, claveNueva: String
+    ): ResultadoCuenta = withContext(ioDispatcher) {
+        val respuesta = llamar { api.actualizarPerfil(id, PerfilRequestDto(nombre, email, claveActual, claveNueva)) }
+            ?: return@withContext ResultadoCuenta.SIN_CONEXION
+        if (respuesta.isSuccessful) {
+            usuarioDao.obtenerPorId(id)?.let { local ->
+                usuarioDao.actualizar(
+                    local.copy(
+                        nombre = nombre,
+                        email = email,
+                        hashClave = claveNueva.ifBlank { local.hashClave }
+                    )
+                )
+            }
+        }
+        traducir(respuesta)
+    }
+
+    /** Ejecuta la llamada; null si no hay conexion o el servidor no responde. */
+    private suspend fun <T> llamar(llamada: suspend () -> Response<T>): Response<T>? =
+        try { llamada() } catch (e: IOException) { null }
+
+    private fun traducir(respuesta: Response<*>): ResultadoCuenta = when {
+        respuesta.isSuccessful -> ResultadoCuenta.OK
+        respuesta.code() == 409 -> ResultadoCuenta.DUPLICADO
+        respuesta.code() == 404 -> ResultadoCuenta.DATOS_NO_COINCIDEN
+        respuesta.code() == 401 -> ResultadoCuenta.CLAVE_INCORRECTA
+        respuesta.code() == 400 -> ResultadoCuenta.DATOS_INVALIDOS
+        else -> ResultadoCuenta.SIN_CONEXION
     }
 
     suspend fun cambiarEstado(id: Long, activo: Boolean) = withContext(ioDispatcher) {

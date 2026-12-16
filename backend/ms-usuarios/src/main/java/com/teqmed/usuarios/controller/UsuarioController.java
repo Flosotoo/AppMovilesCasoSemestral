@@ -137,4 +137,100 @@ public class UsuarioController {
     }
 
     // Sin DELETE: una cuenta se desactiva, nunca se borra, para no dejar traslados sin autor (RF-35)
+
+    // ---------------- Registro, recuperacion de clave y perfil ----------------
+
+    public record RegistroRequest(String rut, String nombre, String email, String clave) {}
+    public record RecuperarRequest(String rut, String email, String claveNueva) {}
+    public record PerfilRequest(String nombre, String email, String claveActual, String claveNueva) {}
+
+    static final int LARGO_MINIMO_CLAVE = 6;
+
+    static boolean vacio(String texto) {
+        return texto == null || texto.isBlank();
+    }
+
+    /**
+     * Registro desde la pantalla de login. La cuenta nace como TECNICO e INACTIVA:
+     * un administrador debe activarla antes de que pueda iniciar sesion.
+     */
+    @PostMapping("/auth/registro")
+    public ResponseEntity<?> registrar(@RequestBody RegistroRequest req) {
+        if (vacio(req.rut()) || vacio(req.nombre()) || vacio(req.email()) || vacio(req.clave())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Todos los campos son obligatorios"));
+        }
+        if (req.clave().trim().length() < LARGO_MINIMO_CLAVE) {
+            return ResponseEntity.badRequest().body(Map.of("error", "La clave debe tener al menos 6 caracteres"));
+        }
+        String rut = req.rut().trim();
+        String email = req.email().trim();
+        if (usuarioRepo.findByRut(rut).isPresent() || usuarioRepo.findByEmailIgnoreCase(email).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "RUT o correo ya registrado"));
+        }
+        Optional<Rol> tecnico = rolRepo.findByCodigo("TECNICO");
+        if (tecnico.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Rol TECNICO no existe"));
+        }
+        Usuario nuevo = new Usuario();
+        nuevo.setRut(rut);
+        nuevo.setNombre(req.nombre().trim());
+        nuevo.setEmail(email);
+        nuevo.setHashClave(req.clave().trim());
+        nuevo.setRolId(tecnico.get().getId());
+        nuevo.setActivo(false);
+        nuevo.setPrimerAcceso(true);
+        nuevo.setActualizadoEn(System.currentTimeMillis());
+        return ResponseEntity.status(HttpStatus.CREATED).body(UsuarioResponse.desde(usuarioRepo.save(nuevo)));
+    }
+
+    /**
+     * Recuperacion de clave: el usuario demuestra quien es con su RUT y su correo
+     * (los dos deben ser de la misma cuenta) y elige una clave nueva.
+     */
+    @PostMapping("/auth/recuperar")
+    public ResponseEntity<?> recuperarClave(@RequestBody RecuperarRequest req) {
+        if (vacio(req.rut()) || vacio(req.email()) || vacio(req.claveNueva())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Todos los campos son obligatorios"));
+        }
+        if (req.claveNueva().trim().length() < LARGO_MINIMO_CLAVE) {
+            return ResponseEntity.badRequest().body(Map.of("error", "La clave debe tener al menos 6 caracteres"));
+        }
+        Optional<Usuario> opt = usuarioRepo.findByEmailIgnoreCase(req.email().trim());
+        if (opt.isEmpty() || !opt.get().getRut().equalsIgnoreCase(req.rut().trim())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "El RUT y el correo no coinciden con ninguna cuenta"));
+        }
+        Usuario u = opt.get();
+        u.setHashClave(req.claveNueva().trim());
+        u.setActualizadoEn(System.currentTimeMillis());
+        return ResponseEntity.ok(UsuarioResponse.desde(usuarioRepo.save(u)));
+    }
+
+    /** Modificacion de perfil: el propio usuario cambia nombre, correo y (opcional) su clave. */
+    @PutMapping("/usuarios/{id}/perfil")
+    public ResponseEntity<?> actualizarPerfil(@PathVariable Long id, @RequestBody PerfilRequest req) {
+        Optional<Usuario> opt = usuarioRepo.findById(id);
+        if (opt.isEmpty()) return ResponseEntity.notFound().build();
+        Usuario u = opt.get();
+        if (vacio(req.claveActual()) || !u.getHashClave().equals(req.claveActual().trim())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "La clave actual no es correcta"));
+        }
+        if (vacio(req.nombre()) || vacio(req.email())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Nombre y correo son obligatorios"));
+        }
+        String email = req.email().trim();
+        Optional<Usuario> otro = usuarioRepo.findByEmailIgnoreCase(email);
+        if (otro.isPresent() && !otro.get().getId().equals(id)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Ese correo ya lo usa otra cuenta"));
+        }
+        if (!vacio(req.claveNueva())) {
+            if (req.claveNueva().trim().length() < LARGO_MINIMO_CLAVE) {
+                return ResponseEntity.badRequest().body(Map.of("error", "La clave debe tener al menos 6 caracteres"));
+            }
+            u.setHashClave(req.claveNueva().trim());
+        }
+        u.setNombre(req.nombre().trim());
+        u.setEmail(email);
+        u.setActualizadoEn(System.currentTimeMillis());
+        return ResponseEntity.ok(UsuarioResponse.desde(usuarioRepo.save(u)));
+    }
 }

@@ -73,6 +73,13 @@ class SessionManager(context: Context) {
         _sesionActiva.value = actual.copy(consentimientoGps = consentimiento)
     }
 
+    /** Deja la sesion al dia despues de que el usuario modifica su perfil. */
+    fun actualizarPerfil(nombre: String, email: String) {
+        val actual = _sesionActiva.value ?: return
+        prefs.edit().putString(KEY_NOMBRE, nombre).putString(KEY_EMAIL, email).apply()
+        _sesionActiva.value = actual.copy(nombre = nombre, email = email)
+    }
+
     fun cerrarSesion() {
         prefs.edit().clear().apply()
         _sesionActiva.value = null

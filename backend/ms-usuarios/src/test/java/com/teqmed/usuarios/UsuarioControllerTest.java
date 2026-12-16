@@ -131,4 +131,72 @@ class UsuarioControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activo", is(false)));
     }
+
+    @Test
+    @Order(4)
+    void registroCreaTecnicoInactivoYRechazaDuplicadosOClaveCorta() throws Exception {
+        String registro = "{\"rut\":\"66666666-6\",\"nombre\":\"Rosa Registro\",\"email\":\"rosa@teqmed.cl\",\"clave\":\"rosa123\"}";
+        mockMvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(registro))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.rolId", is(3)))
+                .andExpect(jsonPath("$.activo", is(false)))
+                .andExpect(jsonPath("$.hashClave").doesNotExist());
+
+        // Queda pendiente de activacion: aun no puede iniciar sesion
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"rosa@teqmed.cl\",\"clave\":\"rosa123\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(registro))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rut\":\"77777777-7\",\"nombre\":\"X\",\"email\":\"x@teqmed.cl\",\"clave\":\"123\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @Order(5)
+    void recuperarClaveExigeRutYCorreoDeLaMismaCuenta() throws Exception {
+        mockMvc.perform(post("/api/auth/recuperar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rut\":\"11111111-1\",\"email\":\"tecnico@teqmed.cl\",\"claveNueva\":\"nueva123\"}"))
+                .andExpect(status().isNotFound());
+
+        String rutGerencia = mockMvc.perform(get("/api/usuarios"))
+                .andReturn().getResponse().getContentAsString()
+                .replaceAll("(?s).*\"rut\"\\s*:\\s*\"([^\"]+)\"[^}]*\"email\"\\s*:\\s*\"gerencia@teqmed.cl\".*", "$1");
+
+        mockMvc.perform(post("/api/auth/recuperar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rut\":\"" + rutGerencia + "\",\"email\":\"gerencia@teqmed.cl\",\"claveNueva\":\"gerencia456\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"gerencia@teqmed.cl\",\"clave\":\"gerencia456\"}"))
+                .andExpect(status().isOk());
+
+        // Se deja la clave de la semilla como estaba
+        mockMvc.perform(post("/api/auth/recuperar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rut\":\"" + rutGerencia + "\",\"email\":\"gerencia@teqmed.cl\",\"claveNueva\":\"gerencia123\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @Order(6)
+    void perfilPideClaveActualYNoPermiteCorreoDeOtraCuenta() throws Exception {
+        String lista = mockMvc.perform(get("/api/usuarios")).andReturn().getResponse().getContentAsString();
+        long idJefe = Long.parseLong(lista.replaceAll("(?s).*\"id\"\\s*:\\s*(\\d+)[^}]*\"email\"\\s*:\\s*\"jefe@teqmed.cl\".*", "$1"));
+
+        mockMvc.perform(put("/api/usuarios/" + idJefe + "/perfil").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Jefe\",\"email\":\"jefe@teqmed.cl\",\"claveActual\":\"mala\",\"claveNueva\":\"\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(put("/api/usuarios/" + idJefe + "/perfil").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Jefe\",\"email\":\"admin@teqmed.cl\",\"claveActual\":\"jefe123\",\"claveNueva\":\"\"}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(put("/api/usuarios/" + idJefe + "/perfil").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Jefe Editado\",\"email\":\"jefe@teqmed.cl\",\"claveActual\":\"jefe123\",\"claveNueva\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre", is("Jefe Editado")));
+    }
 }

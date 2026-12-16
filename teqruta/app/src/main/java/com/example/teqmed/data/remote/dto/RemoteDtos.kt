@@ -19,6 +19,29 @@ data class LoginRequestDto(
     @SerializedName("clave") val clave: String
 )
 
+/** Registro desde el login: la cuenta nace como TECNICO inactiva (la activa un administrador). */
+data class RegistroRequestDto(
+    @SerializedName("rut") val rut: String,
+    @SerializedName("nombre") val nombre: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("clave") val clave: String
+)
+
+/** Recuperacion de clave: el RUT y el correo deben ser de la misma cuenta. */
+data class RecuperarClaveRequestDto(
+    @SerializedName("rut") val rut: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("claveNueva") val claveNueva: String
+)
+
+/** Modificacion de perfil: claveNueva vacia = no cambia la clave. */
+data class PerfilRequestDto(
+    @SerializedName("nombre") val nombre: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("claveActual") val claveActual: String,
+    @SerializedName("claveNueva") val claveNueva: String
+)
+
 data class LoginResponseDto(
     @SerializedName("id") val id: Long,
     @SerializedName("rut") val rut: String,

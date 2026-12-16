@@ -4,6 +4,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.AccountCircle
+import com.example.teqmed.ui.auth.RecuperarClaveScreen
+import com.example.teqmed.ui.auth.RecuperarClaveViewModel
+import com.example.teqmed.ui.auth.RegistroScreen
+import com.example.teqmed.ui.auth.RegistroViewModel
+import com.example.teqmed.ui.perfil.PerfilScreen
+import com.example.teqmed.ui.perfil.PerfilViewModel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -237,21 +250,67 @@ fun TeqRutaApp(
     var trasladoSeleccionadoId by rememberSaveable { mutableStateOf<String?>(null) }
     var mostrarDialogoConsentimiento by rememberSaveable { mutableStateOf(false) }
 
+    // Pantallas de acceso (sin sesion) y "Mi perfil" (con sesion, para todos los roles)
+    var pantallaAcceso by rememberSaveable { mutableStateOf(PantallaAcceso.LOGIN) }
+    var aperturasAcceso by rememberSaveable { mutableStateOf(0) }
+    var mostrarPerfil by rememberSaveable { mutableStateOf(false) }
+    var aperturasPerfil by rememberSaveable { mutableStateOf(0) }
+
     if (sesionActiva == null) {
-        LoginScreen(
-            viewModel = authViewModel,
-            onLoginExitoso = { sesion ->
-                if (sesion.rol == CodigoRol.TECNICO && !sesion.consentimientoGps) {
-                    mostrarDialogoConsentimiento = true
+        BackHandler(enabled = pantallaAcceso != PantallaAcceso.LOGIN) {
+            pantallaAcceso = PantallaAcceso.LOGIN
+        }
+        // Transicion animada: registro y recuperacion entran desde la derecha
+        AnimatedContent(
+            targetState = pantallaAcceso,
+            transitionSpec = {
+                val haciaAdelante = targetState != PantallaAcceso.LOGIN
+                (slideInHorizontally { ancho -> if (haciaAdelante) ancho else -ancho } + fadeIn()) togetherWith
+                    (slideOutHorizontally { ancho -> if (haciaAdelante) -ancho else ancho } + fadeOut())
+            },
+            label = "pantallasAcceso"
+        ) { pantalla ->
+            when (pantalla) {
+                PantallaAcceso.LOGIN -> LoginScreen(
+                    viewModel = authViewModel,
+                    onLoginExitoso = { sesion ->
+                        if (sesion.rol == CodigoRol.TECNICO && !sesion.consentimientoGps) {
+                            mostrarDialogoConsentimiento = true
+                        }
+                    },
+                    onCrearCuenta = {
+                        aperturasAcceso++
+                        pantallaAcceso = PantallaAcceso.REGISTRO
+                    },
+                    onRecuperarClave = {
+                        aperturasAcceso++
+                        pantallaAcceso = PantallaAcceso.RECUPERAR_CLAVE
+                    }
+                )
+                PantallaAcceso.REGISTRO -> {
+                    // La llave cambia en cada apertura: el formulario parte vacio cada vez
+                    val registroViewModel: RegistroViewModel = viewModel(
+                        key = "registro_$aperturasAcceso",
+                        factory = viewModelFactory { initializer { RegistroViewModel(usuarioRepo) } }
+                    )
+                    RegistroScreen(viewModel = registroViewModel, onVolver = { pantallaAcceso = PantallaAcceso.LOGIN })
+                }
+                PantallaAcceso.RECUPERAR_CLAVE -> {
+                    val recuperarViewModel: RecuperarClaveViewModel = viewModel(
+                        key = "recuperar_$aperturasAcceso",
+                        factory = viewModelFactory { initializer { RecuperarClaveViewModel(usuarioRepo) } }
+                    )
+                    RecuperarClaveScreen(viewModel = recuperarViewModel, onVolver = { pantallaAcceso = PantallaAcceso.LOGIN })
                 }
             }
-        )
+        }
     } else {
         val sesion = sesionActiva!!
 
         // Boton "Atras" del telefono: desde iniciar o cerrar traslado vuelve al panel del tecnico
         // en vez de cerrar la app (sin esto se perdia lo escrito en el formulario)
-        BackHandler(enabled = sesion.rol == CodigoRol.TECNICO && pantallaTecnicoActual != PantallaTecnico.HOME) {
+        BackHandler(enabled = mostrarPerfil) { mostrarPerfil = false }
+        BackHandler(enabled = !mostrarPerfil && sesion.rol == CodigoRol.TECNICO && pantallaTecnicoActual != PantallaTecnico.HOME) {
             pantallaTecnicoActual = PantallaTecnico.HOME
             trasladoSeleccionadoId = null
         }
@@ -287,7 +346,11 @@ fun TeqRutaApp(
                         }
                     },
                     navigationIcon = {
-                        if (pantallaTecnicoActual != PantallaTecnico.HOME && sesion.rol == CodigoRol.TECNICO) {
+                        if (mostrarPerfil) {
+                            IconButton(onClick = { mostrarPerfil = false }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                            }
+                        } else if (pantallaTecnicoActual != PantallaTecnico.HOME && sesion.rol == CodigoRol.TECNICO) {
                             IconButton(onClick = {
                                 pantallaTecnicoActual = PantallaTecnico.HOME
                                 trasladoSeleccionadoId = null
@@ -297,7 +360,17 @@ fun TeqRutaApp(
                         }
                     },
                     actions = {
+                        if (!mostrarPerfil) {
+                            IconButton(onClick = {
+                                aperturasPerfil++
+                                mostrarPerfil = true
+                            }) {
+                                Icon(Icons.Filled.AccountCircle, contentDescription = "Mi perfil")
+                            }
+                        }
                         IconButton(onClick = {
+                            mostrarPerfil = false
+                            pantallaAcceso = PantallaAcceso.LOGIN
                             authViewModel.cerrarSesion()
                             pantallaTecnicoActual = PantallaTecnico.HOME
                             trasladoSeleccionadoId = null
@@ -316,7 +389,13 @@ fun TeqRutaApp(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                when (sesion.rol) {
+                if (mostrarPerfil) {
+                    val perfilViewModel: PerfilViewModel = viewModel(
+                        key = "perfil_${sesion.id}_$aperturasPerfil",
+                        factory = viewModelFactory { initializer { PerfilViewModel(usuarioRepo, sessionManager) } }
+                    )
+                    PerfilScreen(viewModel = perfilViewModel)
+                } else when (sesion.rol) {
                     CodigoRol.TECNICO -> {
                         // Al entrar baja sus traslados del servidor: asi ve las resoluciones del jefe
                         LaunchedEffect(sesion.id) {
@@ -548,6 +627,8 @@ fun TeqRutaApp(
                             gerenteNombre = sesion.nombre,
                             viewModel = reportesViewModel,
                             onCerrarSesion = {
+                                mostrarPerfil = false
+                                pantallaAcceso = PantallaAcceso.LOGIN
                                 authViewModel.cerrarSesion()
                                 pantallaTecnicoActual = PantallaTecnico.HOME
                                 trasladoSeleccionadoId = null
@@ -558,6 +639,13 @@ fun TeqRutaApp(
             }
         }
     }
+}
+
+/** Pantallas sin sesion iniciada. */
+enum class PantallaAcceso {
+    LOGIN,
+    REGISTRO,
+    RECUPERAR_CLAVE
 }
 
 enum class PantallaTecnico {
