@@ -1,7 +1,6 @@
 package com.example.teqmed.ui.trip
 
 import android.Manifest
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -49,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,9 +71,9 @@ fun CierreTrasladoScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var peajeIdParaFoto by remember { mutableStateOf<String?>(null) }
-    var indicePeajePendiente by remember { mutableIntStateOf(1) }
-    var uriTempFoto by remember { mutableStateOf<Uri?>(null) }
+    var peajeIdParaFoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var indicePeajePendiente by rememberSaveable { mutableIntStateOf(1) }
+    var uriTempFotoTexto by rememberSaveable { mutableStateOf<String?>(null) }
     var mostrarDialogoPermisoCamara by remember { mutableStateOf(false) }
     var mostrarDialogoPermisoGps by remember { mutableStateOf(false) }
 
@@ -85,17 +85,19 @@ fun CierreTrasladoScreen(
         contract = ActivityResultContracts.TakePicture()
     ) { exitoso ->
         val id = peajeIdParaFoto
-        val uri = uriTempFoto
-        if (exitoso && id != null && uri != null) {
-            viewModel.onFotoPeajeCapturada(id, uri.toString())
+        val uriTexto = uriTempFotoTexto
+        if (exitoso && id != null && uriTexto != null) {
+            viewModel.onFotoPeajeCapturada(id, uriTexto)
         }
+        peajeIdParaFoto = null
+        uriTempFotoTexto = null
     }
 
     val lanzarCamaraSegura: (String, Int) -> Unit = { idPeaje, numeroPeaje ->
         try {
             val uri = CameraHelper.crearUriTemporal(context, "peaje_${numeroPeaje}_")
             peajeIdParaFoto = idPeaje
-            uriTempFoto = uri
+            uriTempFotoTexto = uri.toString()
             cameraLauncher.launch(uri)
         } catch (_: SecurityException) {
             mostrarDialogoPermisoCamara = true

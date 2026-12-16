@@ -59,6 +59,8 @@ class AuthViewModelTest {
 
         vm.cerrarSesion()
         assertNull(vm.uiState.value.usuarioAutenticado)
+        assertEquals("", vm.uiState.value.email)
+        assertEquals("", vm.uiState.value.clave)
         verify { sessionManager.cerrarSesion() }
     }
 

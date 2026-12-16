@@ -64,7 +64,6 @@ class ReportesGerenciaViewModel(
 
     init {
         aplicarPreset("Mes actual")
-        consultarDolar()
     }
 
     /** Consulta el dolar en la API externa para mostrar el costo total tambien en USD. */
@@ -167,6 +166,9 @@ class ReportesGerenciaViewModel(
     }
 
     fun recargar() {
+        if (_uiState.value.dolarClp == null) {
+            consultarDolar()
+        }
         val currentState = _uiState.value
         val validacion = ValidadorPeriodoReporte.validarRango(
             if (currentState.timestampDesde == 0L) 1L else currentState.timestampDesde,

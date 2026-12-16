@@ -74,6 +74,15 @@ class InicioTrasladoViewModel(
         }
     }
 
+    fun reiniciarFormulario() {
+        _uiState.update { actual ->
+            InicioTrasladoUiState(
+                destinosDisponibles = actual.destinosDisponibles,
+                vehiculosDisponibles = actual.vehiculosDisponibles
+            )
+        }
+    }
+
     fun iniciarTraslado() {
         val validado = _uiState.value.validar()
         _uiState.value = validado

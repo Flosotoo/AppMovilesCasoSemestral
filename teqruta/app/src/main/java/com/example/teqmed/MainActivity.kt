@@ -33,12 +33,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.example.teqmed.data.local.DatosIniciales
@@ -213,22 +217,27 @@ fun TeqRutaApp(
     trasladoRepo: TrasladoRepository
 ) {
     val sesionActiva by sessionManager.sesionActiva.collectAsState()
+    val authViewModel: AuthViewModel = viewModel(
+        key = "auth",
+        factory = viewModelFactory {
+            initializer {
+                AuthViewModel(
+                    usuarioDao = db.usuarioDao(),
+                    rolDao = db.rolDao(),
+                    rolPermisoDao = db.rolPermisoDao(),
+                    sessionManager = sessionManager,
+                    usuarioRepo = usuarioRepo
+                )
+            }
+        }
+    )
 
     // Control de pantallas internas para el Técnico
-    var pantallaTecnicoActual by remember { mutableStateOf<PantallaTecnico>(PantallaTecnico.HOME) }
-    var trasladoSeleccionadoParaCierre by remember { mutableStateOf<TrasladoEntity?>(null) }
-    var mostrarDialogoConsentimiento by remember { mutableStateOf(false) }
+    var pantallaTecnicoActual by rememberSaveable { mutableStateOf(PantallaTecnico.HOME) }
+    var trasladoSeleccionadoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mostrarDialogoConsentimiento by rememberSaveable { mutableStateOf(false) }
 
     if (sesionActiva == null) {
-        val authViewModel = remember {
-            AuthViewModel(
-                usuarioDao = db.usuarioDao(),
-                rolDao = db.rolDao(),
-                rolPermisoDao = db.rolPermisoDao(),
-                sessionManager = sessionManager,
-                usuarioRepo = usuarioRepo
-            )
-        }
         LoginScreen(
             viewModel = authViewModel,
             onLoginExitoso = { sesion ->
@@ -244,7 +253,7 @@ fun TeqRutaApp(
         // en vez de cerrar la app (sin esto se perdia lo escrito en el formulario)
         BackHandler(enabled = sesion.rol == CodigoRol.TECNICO && pantallaTecnicoActual != PantallaTecnico.HOME) {
             pantallaTecnicoActual = PantallaTecnico.HOME
-            trasladoSeleccionadoParaCierre = null
+            trasladoSeleccionadoId = null
         }
 
         // Diálogo informativo de ubicación (HU08)
@@ -279,15 +288,19 @@ fun TeqRutaApp(
                     },
                     navigationIcon = {
                         if (pantallaTecnicoActual != PantallaTecnico.HOME && sesion.rol == CodigoRol.TECNICO) {
-                            IconButton(onClick = { pantallaTecnicoActual = PantallaTecnico.HOME }) {
+                            IconButton(onClick = {
+                                pantallaTecnicoActual = PantallaTecnico.HOME
+                                trasladoSeleccionadoId = null
+                            }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                             }
                         }
                     },
                     actions = {
                         IconButton(onClick = {
-                            sessionManager.cerrarSesion()
+                            authViewModel.cerrarSesion()
                             pantallaTecnicoActual = PantallaTecnico.HOME
+                            trasladoSeleccionadoId = null
                         }) {
                             Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar Sesión")
                         }
@@ -323,48 +336,66 @@ fun TeqRutaApp(
                                         pantallaTecnicoActual = PantallaTecnico.INICIO_TRASLADO
                                     },
                                     onFinalizarTraslado = { traslado ->
-                                        trasladoSeleccionadoParaCierre = traslado
+                                        trasladoSeleccionadoId = traslado.id
                                         pantallaTecnicoActual = PantallaTecnico.CIERRE_TRASLADO
                                     }
                                 )
                             }
                             PantallaTecnico.INICIO_TRASLADO -> {
-                                val inicioViewModel = remember {
-                                    InicioTrasladoViewModel(
-                                        destinoDao = db.destinoDao(),
-                                        vehiculoDao = db.vehiculoDao(),
-                                        trasladoDao = db.trasladoDao(),
-                                        tecnicoId = sesion.id,
-                                        trasladoRepo = trasladoRepo
-                                    )
-                                }
+                                val inicioViewModel: InicioTrasladoViewModel = viewModel(
+                                    key = "inicio_traslado_${sesion.id}",
+                                    factory = viewModelFactory {
+                                        initializer {
+                                            InicioTrasladoViewModel(
+                                                destinoDao = db.destinoDao(),
+                                                vehiculoDao = db.vehiculoDao(),
+                                                trasladoDao = db.trasladoDao(),
+                                                tecnicoId = sesion.id,
+                                                trasladoRepo = trasladoRepo
+                                            )
+                                        }
+                                    }
+                                )
                                 InicioTrasladoScreen(
                                     viewModel = inicioViewModel,
                                     onTrasladoIniciado = { _ ->
+                                        inicioViewModel.reiniciarFormulario()
                                         pantallaTecnicoActual = PantallaTecnico.HOME
                                     }
                                 )
                             }
                             PantallaTecnico.CIERRE_TRASLADO -> {
-                                val traslado = trasladoSeleccionadoParaCierre
-                                if (traslado != null) {
-                                    // El vehiculo y el destino se leen de Room ANTES de crear el ViewModel.
+                                val trasladoId = trasladoSeleccionadoId
+                                if (trasladoId != null) {
+                                    // El traslado, vehiculo y destino se leen de Room ANTES de crear el ViewModel.
                                     // Antes el ViewModel se creaba con el vehiculo aun en null y quedaba
                                     // calculando con 12 km/L y EMPRESA para todos los traslados.
-                                    var vehiculoEntity by remember(traslado.id) { mutableStateOf<com.example.teqmed.data.local.VehiculoEntity?>(null) }
-                                    var destino by remember(traslado.id) { mutableStateOf<DestinoEntity?>(null) }
-                                    var datosCargados by remember(traslado.id) { mutableStateOf(false) }
+                                    var trasladoEntity by remember(trasladoId) { mutableStateOf<TrasladoEntity?>(null) }
+                                    var vehiculoEntity by remember(trasladoId) { mutableStateOf<com.example.teqmed.data.local.VehiculoEntity?>(null) }
+                                    var destino by remember(trasladoId) { mutableStateOf<DestinoEntity?>(null) }
+                                    var datosCargados by remember(trasladoId) { mutableStateOf(false) }
 
-                                    LaunchedEffect(traslado.id) {
-                                        vehiculoEntity = db.vehiculoDao().obtenerPorPatente(traslado.vehiculoPatente)
-                                        destino = db.destinoDao().obtenerPorId(traslado.destinoId)
+                                    LaunchedEffect(trasladoId) {
+                                        val cargado = db.trasladoDao().obtenerPorId(trasladoId)
+                                        trasladoEntity = cargado
+                                        if (cargado != null) {
+                                            vehiculoEntity = db.vehiculoDao().obtenerPorPatente(cargado.vehiculoPatente)
+                                            destino = db.destinoDao().obtenerPorId(cargado.destinoId)
+                                        }
                                         datosCargados = true
                                     }
 
+                                    val traslado = trasladoEntity
                                     val vehiculo = vehiculoEntity
                                     val destinoCargado = destino
                                     when {
                                         !datosCargados -> CargandoDatos()
+                                        traslado == null -> {
+                                            LaunchedEffect(trasladoId) {
+                                                trasladoSeleccionadoId = null
+                                                pantallaTecnicoActual = PantallaTecnico.HOME
+                                            }
+                                        }
                                         vehiculo == null || destinoCargado == null -> {
                                             Text(
                                                 text = "No se encontró el vehículo o el destino de este traslado en el teléfono. Sincroniza con conexión e inténtalo de nuevo.",
@@ -384,36 +415,43 @@ fun TeqRutaApp(
                                             }
 
                                             val contextoApp = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                                            val cierreViewModel = remember(traslado.id) {
-                                                CierreTrasladoViewModel(
-                                                    trasladoId = traslado.id,
-                                                    odometroInicial = traslado.odometroInicial,
-                                                    distanciaOficialKm = destinoCargado.distanciaOficialKm,
-                                                    propiedadVehiculo = propiedad,
-                                                    rendimientoKmL = vehiculo.rendimientoKmL,
-                                                    sentido = sentido,
-                                                    tarifaRepo = tarifaRepo,
-                                                    parametroDao = db.parametroSistemaDao(),
-                                                    trasladoDao = db.trasladoDao(),
-                                                    peajeDao = db.peajeDao(),
-                                                    trasladoRepo = trasladoRepo,
-                                                    tipoCombustible = vehiculo.tipoCombustible,
-                                                    // La foto del peaje viaja comprimida para que el jefe la vea
-                                                    comprimirFoto = { uri -> com.example.teqmed.util.CameraHelper.comprimirABase64(contextoApp, uri) }
-                                                )
-                                            }
+                                            val cierreViewModel: CierreTrasladoViewModel = viewModel(
+                                                key = "cierre_traslado_${traslado.id}_${traslado.estado}_${traslado.timestampFin ?: 0L}",
+                                                factory = viewModelFactory {
+                                                    initializer {
+                                                        CierreTrasladoViewModel(
+                                                            trasladoId = traslado.id,
+                                                            odometroInicial = traslado.odometroInicial,
+                                                            distanciaOficialKm = destinoCargado.distanciaOficialKm,
+                                                            propiedadVehiculo = propiedad,
+                                                            rendimientoKmL = vehiculo.rendimientoKmL,
+                                                            sentido = sentido,
+                                                            tarifaRepo = tarifaRepo,
+                                                            parametroDao = db.parametroSistemaDao(),
+                                                            trasladoDao = db.trasladoDao(),
+                                                            peajeDao = db.peajeDao(),
+                                                            trasladoRepo = trasladoRepo,
+                                                            tipoCombustible = vehiculo.tipoCombustible,
+                                                            // La foto del peaje viaja comprimida para que el jefe la vea
+                                                            comprimirFoto = { uri -> com.example.teqmed.util.CameraHelper.comprimirABase64(contextoApp, uri) }
+                                                        )
+                                                    }
+                                                }
+                                            )
 
                                             CierreTrasladoScreen(
                                                 viewModel = cierreViewModel,
                                                 onTrasladoFinalizado = {
                                                     pantallaTecnicoActual = PantallaTecnico.HOME
-                                                    trasladoSeleccionadoParaCierre = null
+                                                    trasladoSeleccionadoId = null
                                                 }
                                             )
                                         }
                                     }
                                 } else {
-                                    pantallaTecnicoActual = PantallaTecnico.HOME
+                                    LaunchedEffect(Unit) {
+                                        pantallaTecnicoActual = PantallaTecnico.HOME
+                                    }
                                 }
                             }
                         }
@@ -424,16 +462,21 @@ fun TeqRutaApp(
                         LaunchedEffect(sesion.id) {
                             runCatching { trasladoRepo.sincronizarDesdeRemoto() }
                         }
-                        val jefeViewModel = remember {
-                            JefeHomeViewModel(
-                                trasladoDao = db.trasladoDao(),
-                                destinoDao = db.destinoDao(),
-                                usuarioDao = db.usuarioDao(),
-                                jefeId = sesion.id,
-                                trasladoRepo = trasladoRepo,
-                                peajeDao = db.peajeDao()
-                            )
-                        }
+                        val jefeViewModel: JefeHomeViewModel = viewModel(
+                            key = "jefe_${sesion.id}",
+                            factory = viewModelFactory {
+                                initializer {
+                                    JefeHomeViewModel(
+                                        trasladoDao = db.trasladoDao(),
+                                        destinoDao = db.destinoDao(),
+                                        usuarioDao = db.usuarioDao(),
+                                        jefeId = sesion.id,
+                                        trasladoRepo = trasladoRepo,
+                                        peajeDao = db.peajeDao()
+                                    )
+                                }
+                            }
+                        )
                         JefeHomeScreen(
                             jefeNombre = sesion.nombre,
                             viewModel = jefeViewModel
@@ -441,17 +484,37 @@ fun TeqRutaApp(
                     }
 
                     CodigoRol.ADMIN -> {
-                        val destinosViewModel = remember { DestinosAdminViewModel(db.destinoDao(), maestroRepo) }
-                        val vehiculosViewModel = remember { VehiculosAdminViewModel(db.vehiculoDao(), maestroRepo) }
-                        val usuariosViewModel = remember { UsuariosAdminViewModel(db.usuarioDao(), db.rolDao(), usuarioRepo) }
-                        val parametrosViewModel = remember {
-                            com.example.teqmed.ui.admin.ParametrosAdminViewModel(
-                                parametroDao = db.parametroSistemaDao(),
-                                tarifaRepo = tarifaRepo,
-                                tipoCambioService = RetrofitClient.tipoCambioService,
-                                maestroRepo = maestroRepo
-                            )
-                        }
+                        val destinosViewModel: DestinosAdminViewModel = viewModel(
+                            key = "admin_destinos_${sesion.id}",
+                            factory = viewModelFactory {
+                                initializer { DestinosAdminViewModel(db.destinoDao(), maestroRepo) }
+                            }
+                        )
+                        val vehiculosViewModel: VehiculosAdminViewModel = viewModel(
+                            key = "admin_vehiculos_${sesion.id}",
+                            factory = viewModelFactory {
+                                initializer { VehiculosAdminViewModel(db.vehiculoDao(), maestroRepo) }
+                            }
+                        )
+                        val usuariosViewModel: UsuariosAdminViewModel = viewModel(
+                            key = "admin_usuarios_${sesion.id}",
+                            factory = viewModelFactory {
+                                initializer { UsuariosAdminViewModel(db.usuarioDao(), db.rolDao(), usuarioRepo) }
+                            }
+                        )
+                        val parametrosViewModel: com.example.teqmed.ui.admin.ParametrosAdminViewModel = viewModel(
+                            key = "admin_parametros_${sesion.id}",
+                            factory = viewModelFactory {
+                                initializer {
+                                    com.example.teqmed.ui.admin.ParametrosAdminViewModel(
+                                        parametroDao = db.parametroSistemaDao(),
+                                        tarifaRepo = tarifaRepo,
+                                        tipoCambioService = RetrofitClient.tipoCambioService,
+                                        maestroRepo = maestroRepo
+                                    )
+                                }
+                            }
+                        )
 
                         AdminHomeScreen(
                             destinosViewModel = destinosViewModel,
@@ -465,21 +528,30 @@ fun TeqRutaApp(
                         LaunchedEffect(sesion.id) {
                             runCatching { trasladoRepo.sincronizarDesdeRemoto() }
                         }
-                        val reportesViewModel = remember {
-                            com.example.teqmed.ui.gerencia.ReportesGerenciaViewModel(
-                                trasladoDao = db.trasladoDao(),
-                                destinoDao = db.destinoDao(),
-                                usuarioDao = db.usuarioDao(),
-                                vehiculoDao = db.vehiculoDao(),
-                                // API externa: muestra el costo total tambien en dolares
-                                tipoCambioService = RetrofitClient.tipoCambioService
-                            )
-                        }
+                        val reportesViewModel: com.example.teqmed.ui.gerencia.ReportesGerenciaViewModel = viewModel(
+                            key = "gerencia_${sesion.id}",
+                            factory = viewModelFactory {
+                                initializer {
+                                    com.example.teqmed.ui.gerencia.ReportesGerenciaViewModel(
+                                        trasladoDao = db.trasladoDao(),
+                                        destinoDao = db.destinoDao(),
+                                        usuarioDao = db.usuarioDao(),
+                                        vehiculoDao = db.vehiculoDao(),
+                                        // API externa: muestra el costo total tambien en dolares
+                                        tipoCambioService = RetrofitClient.tipoCambioService
+                                    )
+                                }
+                            }
+                        )
 
                         GerenciaHomeScreen(
                             gerenteNombre = sesion.nombre,
                             viewModel = reportesViewModel,
-                            onCerrarSesion = { sessionManager.cerrarSesion() }
+                            onCerrarSesion = {
+                                authViewModel.cerrarSesion()
+                                pantallaTecnicoActual = PantallaTecnico.HOME
+                                trasladoSeleccionadoId = null
+                            }
                         )
                     }
                 }

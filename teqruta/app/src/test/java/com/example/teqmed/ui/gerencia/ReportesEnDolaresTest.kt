@@ -9,6 +9,7 @@ import com.example.teqmed.data.local.VehiculoDao
 import com.example.teqmed.data.remote.ExchangeRateResponseDto
 import com.example.teqmed.data.remote.TipoCambioRetrofitService
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -75,5 +77,34 @@ class ReportesEnDolaresTest {
 
         // Sin servicio configurado no se consulta nada
         assertNull(viewModel(null).uiState.value.errorDolar)
+    }
+
+    @Test
+    fun siFalloAlIniciar_recargarReintentaYActualizaElDolar() {
+        val api = mockk<TipoCambioRetrofitService>()
+        coEvery { api.consultarTiposDeCambio() } throws IOException("offline") andThen
+            ExchangeRateResponseDto("success", "hoy", mapOf("CLP" to 950.0))
+
+        val vm = viewModel(api)
+        assertNull(vm.uiState.value.dolarClp)
+        assertNotNull(vm.uiState.value.errorDolar)
+
+        vm.recargar()
+
+        val estado = vm.uiState.value
+        assertEquals(950.0, estado.dolarClp!!, 0.001)
+        assertEquals(100.0, estado.costoTotalUsd!!, 0.001)
+        assertNull(estado.errorDolar)
+    }
+
+    @Test
+    fun siYaTieneDolar_recargarNoVuelveAConsultarApi() {
+        val api = mockk<TipoCambioRetrofitService>()
+        coEvery { api.consultarTiposDeCambio() } returns ExchangeRateResponseDto("success", "hoy", mapOf("CLP" to 950.0))
+
+        val vm = viewModel(api)
+        vm.recargar()
+
+        coVerify(exactly = 1) { api.consultarTiposDeCambio() }
     }
 }

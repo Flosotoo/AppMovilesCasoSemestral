@@ -140,4 +140,36 @@ class TripViewModelsTest {
         coVerify { peajeDao.insertarTodos(match { it.size == 1 && it.first().monto == 2500 }) }
         coVerify { trasladoRepo.sincronizarTraslado(any(), any()) }
     }
+
+    @Test
+    fun reiniciarFormularioLimpiaCamposYTrasladoIniciadoConservandoCatalogos() = runTest {
+        val destinoDao = mockk<DestinoDao>()
+        val vehiculoDao = mockk<VehiculoDao>()
+        val trasladoDao = mockk<TrasladoDao>()
+        val destino = DestinoEntity(1L, "Hospital", "Cliente", "HOSPITAL", "Concepción", 15.0)
+        val vehiculo = VehiculoEntity("BBCC11", "Toyota", "Hilux", "EMPRESA", "DIESEL", 12.0)
+
+        every { destinoDao.obtenerActivos() } returns flowOf(listOf(destino))
+        every { vehiculoDao.obtenerActivos() } returns flowOf(listOf(vehiculo))
+        coEvery { trasladoDao.obtenerTrasladoEnCurso(3L) } returns null
+        coEvery { trasladoDao.obtenerUltimoOdometro("BBCC11") } returns null
+        coEvery { trasladoDao.insertar(any()) } returns Unit
+
+        val vm = InicioTrasladoViewModel(destinoDao, vehiculoDao, trasladoDao, tecnicoId = 3L)
+        vm.onDestinoChange(1L)
+        vm.onVehiculoChange("BBCC11")
+        vm.onOdometroChange("12000")
+        vm.iniciarTraslado()
+        assertNotNull(vm.uiState.value.trasladoIniciadoId)
+
+        vm.reiniciarFormulario()
+
+        val estado = vm.uiState.value
+        assertNull(estado.trasladoIniciadoId)
+        assertNull(estado.destinoSeleccionadoId)
+        assertNull(estado.vehiculoSeleccionadoPatente)
+        assertEquals("", estado.odometroInicial)
+        assertEquals(1, estado.destinosDisponibles.size)
+        assertEquals(1, estado.vehiculosDisponibles.size)
+    }
 }

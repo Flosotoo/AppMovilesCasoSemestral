@@ -95,8 +95,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.0-alpha12")
     kapt("androidx.room:room-compiler:2.7.0-alpha12")
 
-    // Navegación Jetpack Compose
-    implementation("androidx.navigation:navigation-compose:2.8.5")
+    // ViewModel en Jetpack Compose
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
     // Iconos extendidos Material 3 (manejado por compose.bom)
