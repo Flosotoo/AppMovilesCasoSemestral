@@ -261,46 +261,51 @@ fun TeqRutaApp(
             pantallaAcceso = PantallaAcceso.LOGIN
         }
         // Transicion animada: registro y recuperacion entran desde la derecha
-        AnimatedContent(
-            targetState = pantallaAcceso,
-            transitionSpec = {
-                val haciaAdelante = targetState != PantallaAcceso.LOGIN
-                (slideInHorizontally { ancho -> if (haciaAdelante) ancho else -ancho } + fadeIn()) togetherWith
-                    (slideOutHorizontally { ancho -> if (haciaAdelante) -ancho else ancho } + fadeOut())
-            },
-            label = "pantallasAcceso"
-        ) { pantalla ->
-            when (pantalla) {
-                PantallaAcceso.LOGIN -> LoginScreen(
-                    viewModel = authViewModel,
-                    onLoginExitoso = { sesion ->
-                        if (sesion.rol == CodigoRol.TECNICO && !sesion.consentimientoGps) {
-                            mostrarDialogoConsentimiento = true
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            AnimatedContent(
+                targetState = pantallaAcceso,
+                transitionSpec = {
+                    val haciaAdelante = targetState != PantallaAcceso.LOGIN
+                    (slideInHorizontally { ancho -> if (haciaAdelante) ancho else -ancho } + fadeIn()) togetherWith
+                        (slideOutHorizontally { ancho -> if (haciaAdelante) -ancho else ancho } + fadeOut())
+                },
+                label = "pantallasAcceso"
+            ) { pantalla ->
+                when (pantalla) {
+                    PantallaAcceso.LOGIN -> LoginScreen(
+                        viewModel = authViewModel,
+                        onLoginExitoso = { sesion ->
+                            if (sesion.rol == CodigoRol.TECNICO && !sesion.consentimientoGps) {
+                                mostrarDialogoConsentimiento = true
+                            }
+                        },
+                        onCrearCuenta = {
+                            aperturasAcceso++
+                            pantallaAcceso = PantallaAcceso.REGISTRO
+                        },
+                        onRecuperarClave = {
+                            aperturasAcceso++
+                            pantallaAcceso = PantallaAcceso.RECUPERAR_CLAVE
                         }
-                    },
-                    onCrearCuenta = {
-                        aperturasAcceso++
-                        pantallaAcceso = PantallaAcceso.REGISTRO
-                    },
-                    onRecuperarClave = {
-                        aperturasAcceso++
-                        pantallaAcceso = PantallaAcceso.RECUPERAR_CLAVE
+                    )
+                    PantallaAcceso.REGISTRO -> {
+                        // La llave cambia en cada apertura: el formulario parte vacio cada vez
+                        val registroViewModel: RegistroViewModel = viewModel(
+                            key = "registro_$aperturasAcceso",
+                            factory = viewModelFactory { initializer { RegistroViewModel(usuarioRepo) } }
+                        )
+                        RegistroScreen(viewModel = registroViewModel, onVolver = { pantallaAcceso = PantallaAcceso.LOGIN })
                     }
-                )
-                PantallaAcceso.REGISTRO -> {
-                    // La llave cambia en cada apertura: el formulario parte vacio cada vez
-                    val registroViewModel: RegistroViewModel = viewModel(
-                        key = "registro_$aperturasAcceso",
-                        factory = viewModelFactory { initializer { RegistroViewModel(usuarioRepo) } }
-                    )
-                    RegistroScreen(viewModel = registroViewModel, onVolver = { pantallaAcceso = PantallaAcceso.LOGIN })
-                }
-                PantallaAcceso.RECUPERAR_CLAVE -> {
-                    val recuperarViewModel: RecuperarClaveViewModel = viewModel(
-                        key = "recuperar_$aperturasAcceso",
-                        factory = viewModelFactory { initializer { RecuperarClaveViewModel(usuarioRepo) } }
-                    )
-                    RecuperarClaveScreen(viewModel = recuperarViewModel, onVolver = { pantallaAcceso = PantallaAcceso.LOGIN })
+                    PantallaAcceso.RECUPERAR_CLAVE -> {
+                        val recuperarViewModel: RecuperarClaveViewModel = viewModel(
+                            key = "recuperar_$aperturasAcceso",
+                            factory = viewModelFactory { initializer { RecuperarClaveViewModel(usuarioRepo) } }
+                        )
+                        RecuperarClaveScreen(viewModel = recuperarViewModel, onVolver = { pantallaAcceso = PantallaAcceso.LOGIN })
+                    }
                 }
             }
         }

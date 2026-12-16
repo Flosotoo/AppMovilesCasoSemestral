@@ -1,7 +1,7 @@
 # TeqRuta – Gestión de Traslados en Terreno (TEQMED SpA)
 
 > **Asignatura:** DSY1105 – Desarrollo de Aplicaciones Móviles (Duoc UC)  
-> **Evaluación:** Experiencia de Aprendizaje 3 (Parcial 4 Encargo + Parcial 5 Defensa Individual)
+> **Evaluación:** Evaluación Final Transversal (ET)
 
 ---
 
@@ -205,12 +205,5 @@ apksigner verify --verbose --print-certs apk/TeqRuta-release.apk
 
 ## 8. Evidencia de Trabajo Colaborativo
 
-- **Repositorio:** https://github.com/Flosotoo/AppMovilesCasoSemestral (historial completo en la rama `master`).
-- **Commits por integrante** (se obtiene con `git shortlog -sn --all`):
-
-| Integrante | Usuario Git | Commits (al 15-12-2026) |
-| :--- | :--- | :---: |
-| Antonio Jara | `Antonio Jara` | 42 |
-| Florencia Soto | `Flosotoo` | 18 |
-
+- **Repositorio:** https://github.com/Flosotoo/AppMovilesCasoSemestral (historial completo de commits por integrante en la rama `master`).
 - **Planificación:** backlog con épicas, requisitos e historias de usuario en [`docs/TeqRuta_Backlog.xlsx`](docs/TeqRuta_Backlog.xlsx).

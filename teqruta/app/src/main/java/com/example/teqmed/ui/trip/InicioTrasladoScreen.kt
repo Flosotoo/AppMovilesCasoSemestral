@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
@@ -374,6 +375,11 @@ fun InicioTrasladoScreen(
                         onValueChange = viewModel::onOdometroChange,
                         label = { Text("Odómetro Inicial (km)") },
                         leadingIcon = { Icon(Icons.Default.Speed, contentDescription = null) },
+                        trailingIcon = {
+                            if (state.odometroInicialError != null) {
+                                Icon(Icons.Default.Error, contentDescription = "Error", tint = MaterialTheme.colorScheme.error)
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = state.odometroInicialError != null,
                         supportingText = {

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.AlertDialog
@@ -280,6 +281,11 @@ fun CierreTrasladoScreen(
                         onValueChange = viewModel::onOdometroFinalChange,
                         label = { Text("Kilometraje Final (Odómetro)") },
                         modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            if (state.odometroFinalError != null) {
+                                Icon(Icons.Default.Error, contentDescription = "Error", tint = MaterialTheme.colorScheme.error)
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = state.odometroFinalError != null,
                         supportingText = {
@@ -405,6 +411,11 @@ fun CierreTrasladoScreen(
                                     },
                                     label = { Text("Monto Pagado ($ CLP)") },
                                     modifier = Modifier.fillMaxWidth(),
+                                    trailingIcon = {
+                                        if (item.montoError != null) {
+                                            Icon(Icons.Default.Error, contentDescription = "Error", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     isError = item.montoError != null,
                                     supportingText = {
